@@ -474,6 +474,7 @@ capteur T_ext, bits 4 à 7 défaut rotation V1 à V4, bit 8 incendie
 │   └── automate.py           # logique, modes, sécurités, alarmes, réglages, simulation
 ├── server.py                 # l'automate : serveur Modbus TCP + cycle de 0,2 s
 ├── client.py                 # test automatique (seuils, conduite, sécurités, réglages)
+├── cli/modbus_audit.py       # script d'audit cyber : identify, read, write, report
 ├── data/reglages.json        # réglages enregistrés par l'automate (créé au premier réglage)
 ├── TABLE_MODBUS.md           # la table d'échange Modbus, seule
 ├── start.sh                  # lance tout en une commande sous macOS / Linux
@@ -733,6 +734,45 @@ réglage incohérent refusé par l'automate, retour aux réglages par défaut. �
 toutes les lignes affichent `OK` et que la dernière indique
 `Scenario termine : 0 ecart(s).` Si la page web est ouverte en même temps, on
 voit les ventilateurs réagir en direct.
+
+### Le script d'audit cyber
+
+[`cli/modbus_audit.py`](cli/modbus_audit.py) joue le rôle d'un **poste non
+autorisé** sur le réseau industriel. Il montre que l'automate obéit à
+n'importe quel client Modbus TCP : il n'y a ni mot de passe, ni chiffrement,
+ni contrôle de l'émetteur. L'automate doit être lancé dans un autre onglet.
+
+| Commande | Effet | Risque illustré |
+|---|---|---|
+| `uv run cli/modbus_audit.py identify` | sonde les adresses qui répondent dans chaque bloc (CO, DI, HR, IR) | reconnaissance : la carte mémoire se déduit sans documentation |
+| `uv run cli/modbus_audit.py read` | lit et affiche toutes les variables en clair (`--watch` : en continu) | confidentialité : espionnage du procédé |
+| `uv run cli/modbus_audit.py write co 3 1` | écrit une coil ou un holding register (ici : arrêt d'urgence enfoncé) | intégrité : commande ou consigne modifiée à distance |
+| `uv run cli/modbus_audit.py report -o audit/rapport.md` | résumé Markdown des constats et des contre-mesures | restitution à un responsable |
+
+`uv run cli/modbus_audit.py --help` (ou `write --help`, etc.) détaille toutes
+les options. Exemples d'écritures pour la démonstration :
+
+- `write co 10 1` : déclenche le désenfumage à distance ;
+- `write hr 2 2` : force V1 à l'arrêt ;
+- `write hr 6 990` : seuil V1 été à 99,0 °C. L'automate **refuse** ce réglage
+  hors plage et remet l'ancienne valeur : c'est la contre-mesure implémentée
+  dans l'automate.
+
+**Garde-fous** intégrés au script :
+
+- la cible par défaut est `127.0.0.1`. Toute autre adresse doit être ajoutée à
+  la liste blanche du laboratoire avec `--allow`, sinon le script refuse ;
+- chaque écriture demande une confirmation (`--yes` pour l'automatiser en
+  démonstration) ;
+- chaque action est journalisée, avec la date et l'heure, dans
+  `audit/modbus_audit.log`. Ce dossier reste sur l'ordinateur et n'est pas
+  envoyé sur GitHub.
+
+> **Cadre éthique et légal** : accéder ou se maintenir sans autorisation dans
+> un système informatique, ou en fausser le fonctionnement, est un délit en
+> France (articles 323-1 à 323-3 du Code pénal), y compris sur le réseau de
+> l'université. Ce script ne doit viser que l'automate simulé de ce projet,
+> sur son propre poste ou sur le réseau isolé de la salle de TP.
 
 ### Problèmes fréquents
 
