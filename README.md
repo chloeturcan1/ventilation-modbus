@@ -823,7 +823,7 @@ uv sync
 | **IA** | Claude, l'assistant d'intelligence artificielle d'Anthropic, utilisé dans Claude Code (VS Code) |
 | **Modèle** | Claude Opus 5.5 pour les étapes de novembre 2026 |
 | **Contrat / abonnement** | Claude Pro |
-| **Période d'utilisation** | du 01/10/2026 au 30/11/2026 |
+| **Période d'utilisation** | du 15/09/2026 au 30/11/2026 |
 | **Traçabilité** | ce tableau ; historique des commits et Pull Request n° 1 (marquée « Generated with Claude Code ») |
 
 ### Utilisation étape par étape
