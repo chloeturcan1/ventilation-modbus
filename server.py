@@ -82,7 +82,11 @@ FAN_MODES = {
     mm.FAN_MODE_MANUAL_ON: FanMode.MANUAL_ON,
     mm.FAN_MODE_MANUAL_OFF: FanMode.MANUAL_OFF,
 }
-FAN_MODE_NAMES = {FanMode.AUTO: "AUTO", FanMode.MANUAL_ON: "MANU marche", FanMode.MANUAL_OFF: "MANU arret"}
+FAN_MODE_NAMES = {
+    FanMode.AUTO: "AUTO",
+    FanMode.MANUAL_ON: "MANU marche",
+    FanMode.MANUAL_OFF: "MANU arret",
+}
 ALARM_BITS = {
     Alarm.EMERGENCY_STOP: mm.ALARM_EMERGENCY_STOP,
     Alarm.T_INT_HIGH: mm.ALARM_T_INT_HIGH,
@@ -155,19 +159,28 @@ def load_settings(path: Path | None = None) -> Settings:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         settings = Settings(
-            summer_fan_thresholds=tuple(float(v) for v in data["summer_fan_thresholds"]),
-            winter_fan_thresholds=tuple(float(v) for v in data["winter_fan_thresholds"]),
+            summer_fan_thresholds=tuple(
+                float(v) for v in data["summer_fan_thresholds"]
+            ),
+            winter_fan_thresholds=tuple(
+                float(v) for v in data["winter_fan_thresholds"]
+            ),
             winter_intake_threshold=float(data["winter_intake_threshold"]),
             hysteresis=float(data["hysteresis"]),
             t_int_high_alarm=float(data["t_int_high_alarm"]),
         )
-        if len(settings.summer_fan_thresholds) != 3 or len(settings.winter_fan_thresholds) != 3:
+        if (
+            len(settings.summer_fan_thresholds) != 3
+            or len(settings.winter_fan_thresholds) != 3
+        ):
             raise ValueError("il faut 3 seuils par saison")
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f"Fichier de reglages illisible ({exc}) : reglages par defaut")
         return Settings()
     if errors := settings.errors():
-        print(f"Reglages enregistres incoherents ({', '.join(errors)}) : reglages par defaut")
+        print(
+            f"Reglages enregistres incoherents ({', '.join(errors)}) : reglages par defaut"
+        )
         return Settings()
     print(f"Reglages enregistres recharges : {settings}")
     return settings
@@ -237,11 +250,18 @@ async def read_commands(server: ModbusTcpServer, automate: Automate) -> None:
 
     t_int = mm.from_register(forced[mm.HR_T_INT_FORCED - mm.HR_FORCED_START])
     t_ext = mm.from_register(forced[mm.HR_T_EXT_FORCED - mm.HR_FORCED_START])
-    automate.t_int_forced = t_int if coils[mm.COIL_FORCE_T_INT - mm.COILS_START] else None
-    automate.t_ext_forced = t_ext if coils[mm.COIL_FORCE_T_EXT - mm.COILS_START] else None
+    automate.t_int_forced = (
+        t_int if coils[mm.COIL_FORCE_T_INT - mm.COILS_START] else None
+    )
+    automate.t_ext_forced = (
+        t_ext if coils[mm.COIL_FORCE_T_EXT - mm.COILS_START] else None
+    )
 
     modes = await server.async_getValues(
-        mm.DEVICE_ID, mm.FC_HOLDING_REGISTERS, mm.HR_FAN_MODES_START, mm.HR_FAN_MODES_COUNT
+        mm.DEVICE_ID,
+        mm.FC_HOLDING_REGISTERS,
+        mm.HR_FAN_MODES_START,
+        mm.HR_FAN_MODES_COUNT,
     )
     for i, address in enumerate(
         (mm.HR_FAN_MODE_1, mm.HR_FAN_MODE_2, mm.HR_FAN_MODE_3, mm.HR_FAN_MODE_4)
@@ -276,14 +296,19 @@ async def read_commands(server: ModbusTcpServer, automate: Automate) -> None:
             mm.HR_SETTINGS_START,
             settings_to_registers(automate.settings),
         )
-        await server.async_setValues(mm.DEVICE_ID, mm.FC_COILS, mm.COIL_RESTORE_DEFAULTS, [False])
+        await server.async_setValues(
+            mm.DEVICE_ID, mm.FC_COILS, mm.COIL_RESTORE_DEFAULTS, [False]
+        )
         save_settings(automate.settings)
         print("Reglages par defaut retablis")
 
     # Réglages : appliqués seulement s'ils sont cohérents ; sinon on réécrit les
     # réglages en vigueur, pour que les registres reflètent toujours ce qui est appliqué.
     registers = await server.async_getValues(
-        mm.DEVICE_ID, mm.FC_HOLDING_REGISTERS, mm.HR_SETTINGS_START, mm.HR_SETTINGS_COUNT
+        mm.DEVICE_ID,
+        mm.FC_HOLDING_REGISTERS,
+        mm.HR_SETTINGS_START,
+        mm.HR_SETTINGS_COUNT,
     )
     settings = settings_from_registers(registers)
     if settings != automate.settings:
@@ -317,8 +342,12 @@ async def write_outputs(server: ModbusTcpServer, automate: Automate) -> None:
     )
 
     alarms = [0] * mm.IR_ALARMS_COUNT
-    alarms[mm.IR_ALARMS_ACTIVE - mm.IR_ALARMS_START] = alarm_word(automate.alarms_active)
-    alarms[mm.IR_ALARMS_LATCHED - mm.IR_ALARMS_START] = alarm_word(automate.alarms_latched)
+    alarms[mm.IR_ALARMS_ACTIVE - mm.IR_ALARMS_START] = alarm_word(
+        automate.alarms_active
+    )
+    alarms[mm.IR_ALARMS_LATCHED - mm.IR_ALARMS_START] = alarm_word(
+        automate.alarms_latched
+    )
     await server.async_setValues(
         mm.DEVICE_ID, mm.FC_INPUT_REGISTERS, mm.IR_ALARMS_START, alarms
     )
