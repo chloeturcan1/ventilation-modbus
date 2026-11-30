@@ -8,7 +8,7 @@
 | **Année** | 2026-2027 |
 | **Utilisation de l'IA** | Claude (Anthropic), abonnement Claude Pro : voir [Réalisation et utilisation de l'IA](#réalisation-et-utilisation-de-lia) |
 
-📋 **[Table d'échange Modbus](TABLE_MODBUS.md)**
+📋 **[Cartographie mémoire Modbus](docs/cartographie-memoire.md)** (adresse, symbole, type, unité, échelle, accès)
 
 Simulation d'un **automate programmable (API)** qui pilote la ventilation d'un
 bâtiment, avec une **IHM web** de supervision construite avec **Node-RED**.
@@ -61,7 +61,7 @@ flowchart LR
 L'automate et ses clients ne se parlent **que par Modbus TCP** (port 502,
 esclave 1). Toutes les adresses viennent d'un seul fichier,
 [`modbus_map.py`](src/ventilation_modbus/modbus_map.py) : voir la
-[table d'échange Modbus](TABLE_MODBUS.md).
+[cartographie mémoire Modbus](docs/cartographie-memoire.md).
 
 ## Fonctionnement de l'automate
 
@@ -433,7 +433,8 @@ test. Si l'envoi est configuré, chaque test envoie donc des mails d'alerte.
 
 ## Table d'échange Modbus
 
-Cette table existe aussi seule, dans [`TABLE_MODBUS.md`](TABLE_MODBUS.md).
+La cartographie mémoire complète (symbole, type, unité, échelle de chaque
+adresse) est dans [`docs/cartographie-memoire.md`](docs/cartographie-memoire.md).
 
 Automate : unit id **1**, port **502**. Toutes les adresses sont définies à un
 seul endroit, [`modbus_map.py`](src/ventilation_modbus/modbus_map.py), que l'automate,
@@ -484,9 +485,9 @@ capteur T_ext, bits 4 à 7 défaut rotation V1 à V4, bit 8 incendie
 ├── client.py                 # test automatique (seuils, conduite, sécurités, réglages)
 ├── cli/modbus_audit.py       # script d'audit cyber : identify, read, write, report
 ├── data/reglages.json        # réglages enregistrés par l'automate (créé au premier réglage)
-├── TABLE_MODBUS.md           # la table d'échange Modbus, seule
 ├── start.sh                  # lance tout en une commande sous macOS / Linux
 ├── start.bat, start.ps1      # lance tout en une commande sous Windows
+├── docs/                     # cartographie-memoire.md : la cartographie mémoire Modbus
 ├── nodered/                  # l'IHM, servie par Node-RED
 │   ├── flows.json            # les flux : Modbus, commandes, pages, accès, journal
 │   ├── fonctions/            # le code des blocs « function » des flux
