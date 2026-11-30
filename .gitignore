@@ -11,3 +11,6 @@ nodered/data/
 nodered/.config.*
 nodered/.flows*.backup
 nodered/lib/
+
+# Reglages enregistres par l automate (memoire remanente), propres a chaque poste
+data/

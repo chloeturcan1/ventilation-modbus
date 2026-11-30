@@ -31,11 +31,16 @@ Conduite et sécurités, appliquées par ordre de priorité décroissante :
 
 1. arrêt d'urgence : tous les ventilateurs s'arrêtent, même en manuel ; après
    relâchement du bouton, rien ne redémarre avant un acquittement (réarmement) ;
-2. défaut de rotation : un ventilateur commandé mais sans retour de marche
+2. désenfumage (incendie détecté) : V1, V2 et V3 extraient la fumée et V4
+   s'arrête (il insufflerait de l'air frais sur le feu), quels que soient le
+   mode manuel et les défauts de rotation, comme un ventilateur de désenfumage
+   que ses protections n'arrêtent pas ; il dure jusqu'à la fin de la détection
+   puis un acquittement (réarmement) ;
+3. défaut de rotation : un ventilateur commandé mais sans retour de marche
    pendant fan_feedback_delay_s est verrouillé à l'arrêt jusqu'à acquittement ;
-3. mode manuel (marche forcée / arrêt forcé), réglable ventilateur par
+4. mode manuel (marche forcée / arrêt forcé), réglable ventilateur par
    ventilateur ;
-4. logique automatique ci-dessus, en mode dégradé si un capteur est hors de sa
+5. logique automatique ci-dessus, en mode dégradé si un capteur est hors de sa
    plage de mesure : sans T_int, seul V1 tourne (renouvellement d'air minimal) ;
    sans T_ext, V4 s'arrête (impossible de comparer intérieur et extérieur).
 
@@ -72,9 +77,11 @@ class Alarm(Enum):
     FAN_2 = auto()
     FAN_3 = auto()
     FAN_4 = auto()
+    SMOKE_EXTRACTION = auto()
 
 
 FAN_ALARMS = (Alarm.FAN_1, Alarm.FAN_2, Alarm.FAN_3, Alarm.FAN_4)
+SMOKE_EXTRACTION_FANS = (0, 1, 2)  # V1, V2, V3 extraient ; V4 (insufflation) reste arrêté
 
 
 @dataclass(frozen=True)
@@ -121,6 +128,7 @@ class Automate:
     t_ext_forced: float | None = None
     fan_modes: list[FanMode] = field(default_factory=lambda: [FanMode.AUTO] * 4)
     emergency_stop: bool = False  # bouton d'arrêt d'urgence enfoncé
+    fire_detected: bool = False  # détection incendie : déclenche le désenfumage
     fan_faults: list[bool] = field(default_factory=lambda: [False] * 4)  # pannes simulées
 
     # Ventilateurs V1..V4 : demande de la logique automatique, commande réellement
@@ -212,6 +220,7 @@ class Automate:
         )
         causes = {
             Alarm.EMERGENCY_STOP: self.emergency_stop,
+            Alarm.SMOKE_EXTRACTION: self.fire_detected,
             # Une mesure hors plage n'a pas de sens : pas d'alarme haute sur capteur HS.
             Alarm.T_INT_HIGH: t_int_ok and t_int_high,
             Alarm.SENSOR_T_INT: not t_int_ok,
@@ -256,11 +265,22 @@ class Automate:
         new.append(v4)
         self.auto_fans = new
 
+    @property
+    def smoke_extraction(self) -> bool:
+        """Désenfumage en cours : de la détection incendie jusqu'au réarmement."""
+        return Alarm.SMOKE_EXTRACTION in self.alarms_latched
+
     def _update_fan_commands(self) -> None:
         emergency = Alarm.EMERGENCY_STOP in self.alarms_latched
         commands = []
-        for mode, auto_on, alarm in zip(self.fan_modes, self.auto_fans, FAN_ALARMS):
-            if emergency or alarm in self.alarms_latched:
+        for i, (mode, auto_on, alarm) in enumerate(
+            zip(self.fan_modes, self.auto_fans, FAN_ALARMS)
+        ):
+            if emergency:
+                commands.append(False)
+            elif self.smoke_extraction:
+                commands.append(i in SMOKE_EXTRACTION_FANS)
+            elif alarm in self.alarms_latched:
                 commands.append(False)
             elif mode is FanMode.MANUAL_ON:
                 commands.append(True)

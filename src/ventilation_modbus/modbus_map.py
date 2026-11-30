@@ -30,8 +30,9 @@ COIL_FAN_FAULT_2 = 6
 COIL_FAN_FAULT_3 = 7
 COIL_FAN_FAULT_4 = 8
 COIL_RESTORE_DEFAULTS = 9  # Impulsion : l'automate remet les réglages par défaut, puis la remet à False
+COIL_FIRE_DETECTION = 10  # True = incendie détecté : désenfumage (V1-V3 extraction, V4 arrêté)
 COILS_START = COIL_SUMMER_MODE
-COILS_COUNT = 10
+COILS_COUNT = 11
 
 # --- Holding registers (lecture/écriture, valeurs de forçage) -----------------
 HR_T_INT_FORCED = 0  # °C x TEMPERATURE_SCALE, signé
@@ -106,6 +107,7 @@ ALARM_FAN_1 = 4  # défaut de rotation (commandé mais sans retour de marche)
 ALARM_FAN_2 = 5
 ALARM_FAN_3 = 6
 ALARM_FAN_4 = 7
+ALARM_SMOKE_EXTRACTION = 8  # incendie détecté : désenfumage en cours
 ALARM_LABELS = [  # libellés affichés par l'IHM, dans l'ordre des bits
     "Arrêt d'urgence",
     "Température intérieure haute",
@@ -115,6 +117,7 @@ ALARM_LABELS = [  # libellés affichés par l'IHM, dans l'ordre des bits
     "Défaut rotation V2",
     "Défaut rotation V3",
     "Défaut rotation V4",
+    "Incendie : désenfumage",
 ]
 
 TEMPERATURE_SCALE = 10

@@ -37,6 +37,9 @@ function writeReport(out, { state, journal, startedAt, user, journalSize }) {
       ["Température intérieure", fmtTemp(state.t_int) + forced(state.force_int)],
       ["Température extérieure", fmtTemp(state.t_ext) + forced(state.force_ext)],
       ["Arrêt d'urgence", state.emergency_stop ? "ENFONCÉ" : "relâché"],
+      ["Désenfumage", state.smoke_extraction
+        ? (state.fire_detected ? "EN COURS (incendie détecté)" : "EN COURS (à acquitter)")
+        : "inactif"],
       ...state.fans.map((on, i) => [
         `Ventilateur V${i + 1}`,
         `${on ? "marche" : "arrêt"} · mode ${FAN_MODE_NAMES[state.fan_modes[i]]}${state.fan_defects[i] ? " · DÉFAUT ROTATION" : ""}`,

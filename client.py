@@ -3,14 +3,15 @@
 1. Force les températures pour parcourir les seuils de la logique été, puis
    ceux de la logique hiver, et vérifie la réponse des ventilateurs (OK / ECART).
 2. Teste la conduite et les sécurités : mode manuel, arrêt d'urgence et
-   réarmement, défaut de rotation, défauts capteurs, alarme haute ; vérifie
+   réarmement, désenfumage, défaut de rotation, défauts capteurs, alarme haute ; vérifie
    ventilateurs et mots d'alarmes.
 3. Teste les réglages : seuils, hystérésis et alarme haute modifiés, réglage
    incohérent refusé par l'automate, commande « réglages par défaut ».
 4. Revient en mode été, relâche les forçages et affiche l'évolution libre de
    la simulation.
 
-Les réglages par défaut sont rétablis au début et à la fin du test.
+Le test part des réglages par défaut, puis remet à la fin les réglages trouvés
+au début : les réglages enregistrés par l'automate ne sont donc pas perdus.
 """
 
 import sys
@@ -61,18 +62,20 @@ def alarms(*bits: int) -> int:
     return sum(1 << bit for bit in bits)
 
 
-AU, HIGH, SENSOR_INT, SENSOR_EXT = (
+AU, HIGH, SENSOR_INT, SENSOR_EXT, FIRE = (
     mm.ALARM_EMERGENCY_STOP,
     mm.ALARM_T_INT_HIGH,
     mm.ALARM_SENSOR_T_INT,
     mm.ALARM_SENSOR_T_EXT,
+    mm.ALARM_SMOKE_EXTRACTION,
 )
 FAN_MODE_REGISTERS = (mm.HR_FAN_MODE_1, mm.HR_FAN_MODE_2, mm.HR_FAN_MODE_3, mm.HR_FAN_MODE_4)
 FAN_FAULT_COILS = (mm.COIL_FAN_FAULT_1, mm.COIL_FAN_FAULT_2, mm.COIL_FAN_FAULT_3, mm.COIL_FAN_FAULT_4)
 
 # (actions, attente, ventilateurs attendus, mot d'alarmes actives, mot d'alarmes
 # mémorisées, commentaire). Actions : ("mode", n° ventilateur, mode),
-# ("au", enfoncé), ("panne", n° ventilateur, en panne), ("ack",), ("temp", T_int, T_ext).
+# ("au", enfoncé), ("feu", incendie détecté), ("panne", n° ventilateur, en panne), ("ack",),
+# ("temp", T_int, T_ext).
 SAFETY_SCENARIO = [
     ([("temp", 24.0, 20.0)], SETTLE_S, (1, 1, 0, 1), 0, 0, "ete 24 C, tout en AUTO"),
     ([("mode", 3, mm.FAN_MODE_MANUAL_ON)], SETTLE_S, (1, 1, 1, 1), 0, 0, "V3 MANU marche"),
@@ -90,6 +93,28 @@ SAFETY_SCENARIO = [
     (
         [("ack",), ("mode", 1, mm.FAN_MODE_AUTO)],
         SETTLE_S, (1, 1, 0, 1), 0, 0, "acquittement : redemarrage",
+    ),
+    (
+        [("mode", 1, mm.FAN_MODE_MANUAL_OFF), ("feu", True)],
+        SETTLE_S, (1, 1, 1, 0), alarms(FIRE), alarms(FIRE),
+        "incendie : desenfumage V1-V3, V4 arrete, V1 MANU arret ignore",
+    ),
+    (
+        [("au", True)],
+        SETTLE_S, (0, 0, 0, 0), alarms(AU, FIRE), alarms(AU, FIRE), "AU prioritaire sur desenfumage",
+    ),
+    (
+        [("au", False), ("ack",)],
+        SETTLE_S, (1, 1, 1, 0), alarms(FIRE), alarms(FIRE),
+        "AU relache et acquitte : desenfumage reprend",
+    ),
+    (
+        [("feu", False)],
+        SETTLE_S, (1, 1, 1, 0), 0, alarms(FIRE), "fin de detection : desenfumage maintenu",
+    ),
+    (
+        [("ack",), ("mode", 1, mm.FAN_MODE_AUTO)],
+        SETTLE_S, (1, 1, 0, 1), 0, 0, "acquittement : fin du desenfumage",
     ),
     (
         [("panne", 2, True)],
@@ -216,11 +241,13 @@ def read_settings(client: ModbusTcpClient) -> Settings:
 
 
 def reset_safety(client: ModbusTcpClient) -> None:
-    """Remet l'automate en conduite normale : tout en AUTO, AU relâché, pas de panne."""
+    """Remet l'automate en conduite normale : tout en AUTO, AU relâché, pas
+    d'incendie, pas de panne."""
     for fan in range(1, 5):
         set_fan_mode(client, fan, mm.FAN_MODE_AUTO)
         write_coil(client, FAN_FAULT_COILS[fan - 1], False)
     write_coil(client, mm.COIL_EMERGENCY_STOP, False)
+    write_coil(client, mm.COIL_FIRE_DETECTION, False)
     time.sleep(SETTLE_S)
     write_coil(client, mm.COIL_ACK, True)
     time.sleep(SETTLE_S)
@@ -274,6 +301,8 @@ def run_safety_scenario(client: ModbusTcpClient) -> int:
                     set_fan_mode(client, fan, mode)
                 case ("au", pressed):
                     write_coil(client, mm.COIL_EMERGENCY_STOP, pressed)
+                case ("feu", fire):
+                    write_coil(client, mm.COIL_FIRE_DETECTION, fire)
                 case ("panne", fan, fault):
                     write_coil(client, FAN_FAULT_COILS[fan - 1], fault)
                 case ("ack",):
@@ -284,7 +313,7 @@ def run_safety_scenario(client: ModbusTcpClient) -> int:
         ok = tuple(int(on) for on in state[2]) == expected and words == (active, latched)
         errors += not ok
         print(
-            f"{format_state(*state)}  AL={words[0]:02X}/{words[1]:02X}  "
+            f"{format_state(*state)}  AL={words[0]:03X}/{words[1]:03X}  "
             f"{'OK   ' if ok else 'ECART'} {comment}"
         )
     return errors
@@ -310,7 +339,7 @@ def run_settings_scenario(client: ModbusTcpClient) -> int:
             and words[0] == active
         )
         errors += not ok
-        print(f"{format_state(*state)}  AL={words[0]:02X}  {'OK   ' if ok else 'ECART'} {comment}")
+        print(f"{format_state(*state)}  AL={words[0]:03X}  {'OK   ' if ok else 'ECART'} {comment}")
     return errors
 
 
@@ -329,9 +358,11 @@ def main() -> int:
     if not client.connect():
         print(f"Connexion impossible a {HOST}:{mm.PORT} - le serveur est-il lance ?")
         return 1
+    saved = None
     try:
         print("=== Etat initial ===")
         print(format_state(*read_state(client)))
+        saved = read_settings(client)  # remis à la fin du test
         write_settings(client, DEFAULTS)
         reset_safety(client)
         errors = run_scenario(client)
@@ -339,7 +370,7 @@ def main() -> int:
         errors += run_settings_scenario(client)
         free_run(client)
     finally:
-        write_settings(client, DEFAULTS)
+        write_settings(client, saved if saved is not None else DEFAULTS)
         reset_safety(client)
         client.close()
     print(f"Scenario termine : {errors} ecart(s).")

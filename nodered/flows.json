@@ -64,7 +64,7 @@
         "type": "function",
         "z": "f0a1000000000101",
         "name": "Journal des alarmes",
-        "func": "// Compare les alarmes avec celles du cycle précédent, alimente le journal et\n// envoie le mail d'alerte à l'apparition de l'arrêt d'urgence. Puis diffuse\n// l'état aux pages ouvertes.\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\nconst { alarms, time } = msg.payload;\n\nif (ihm.lastAlarms) {\n    alarms.forEach((a, i) => {\n        const before = ihm.lastAlarms[i];\n        const events = [];\n        // Une cause brève (ex. défaut de rotation, coupé dès le cycle suivant) peut\n        // passer entre deux lectures : sa mémorisation compte aussi comme apparition.\n        // À l'inverse, disparition et acquittement peuvent tomber entre deux lectures.\n        if ((a.active && !before.active) || (a.latched && !before.latched)) events.push(\"apparition\");\n        else {\n            if (!a.active && before.active) events.push(\"disparition\");\n            if (!a.latched && before.latched) events.push(\"acquittement\");\n        }\n        for (const event of events) ihm.addJournal({ time, label: a.label, event });\n        if (events.includes(\"apparition\") && i === mm.ALARM_EMERGENCY_STOP) sendEmergencyMail(time);\n    });\n} else {\n    // Première lecture : on note les alarmes déjà présentes.\n    alarms.forEach((a) => {\n        if (a.active || a.latched) ihm.addJournal({ time, label: a.label, event: \"présente au démarrage\" });\n    });\n}\nihm.lastAlarms = alarms;\nihm.broadcast();\nreturn null;\n\n// --- Mail d'alerte sur arrêt d'urgence ---------------------------------------\n// Déclenché par l'apparition de l'alarme, et non par le bouton de la page : un\n// arrêt d'urgence venant d'ailleurs (client Modbus, bouton physique) est aussi signalé.\nfunction emergencyMailText(time) {\n    const dateTime = new Intl.DateTimeFormat(\"fr-FR\", { dateStyle: \"full\", timeStyle: \"medium\" });\n    const last = ihm.lastEmergencyPress;\n    const press = last && time - last.time < 5000 ? last : null;\n    const origin = press\n        ? `depuis l'IHM (utilisateur : ${press.user})`\n        : \"hors de l'IHM (commande Modbus directe ou bouton externe)\";\n    const s = ihm.state;\n    const lines = [\n        \"ALERTE : l'arrêt d'urgence de la ventilation a été déclenché.\",\n        \"\",\n        `Date : ${dateTime.format(time)}`,\n        `Origine : ${origin}`,\n    ];\n    if (s.connected) {\n        lines.push(\n            `Mode : ${s.summer ? \"été\" : \"hiver\"}`,\n            `Température intérieure : ${s.t_int.toFixed(1)} °C`,\n            `Température extérieure : ${s.t_ext.toFixed(1)} °C`\n        );\n    }\n    lines.push(\n        \"\",\n        \"Tous les ventilateurs sont arrêtés. Ils ne redémarreront qu'après le\",\n        \"relâchement du bouton et un acquittement depuis l'IHM de supervision.\",\n        \"\",\n        \"-- Message automatique de l'IHM Ventilation Modbus\"\n    );\n    return lines.join(\"\\n\");\n}\n\nfunction sendEmergencyMail(time) {\n    global.get(\"alerts\").sendToAll(\"[ALERTE] Arrêt d'urgence - Ventilation\", emergencyMailText(time))\n        .then((n) => ihm.addJournal({ time: Date.now(), label: `Mail d'alerte envoyé à ${n} destinataire(s)`, event: \"mail\" }))\n        .catch((err) => ihm.addJournal({ time: Date.now(), label: `Mail d'alerte non envoyé : ${err.message}`, event: \"mail\" }))\n        .finally(() => ihm.broadcast());\n}",
+        "func": "// Compare les alarmes avec celles du cycle précédent, alimente le journal et\n// envoie un mail d'alerte à l'apparition de l'arrêt d'urgence ou de l'incendie.\n// Puis diffuse l'état aux pages ouvertes.\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\nconst { alarms, time } = msg.payload;\n\nif (ihm.lastAlarms) {\n    alarms.forEach((a, i) => {\n        const before = ihm.lastAlarms[i];\n        const events = [];\n        // Une cause brève (ex. défaut de rotation, coupé dès le cycle suivant) peut\n        // passer entre deux lectures : sa mémorisation compte aussi comme apparition.\n        // À l'inverse, disparition et acquittement peuvent tomber entre deux lectures.\n        if ((a.active && !before.active) || (a.latched && !before.latched)) events.push(\"apparition\");\n        else {\n            if (!a.active && before.active) events.push(\"disparition\");\n            if (!a.latched && before.latched) events.push(\"acquittement\");\n        }\n        for (const event of events) ihm.addJournal({ time, label: a.label, event });\n        if (events.includes(\"apparition\") && i === mm.ALARM_EMERGENCY_STOP) sendEmergencyMail(time);\n        if (events.includes(\"apparition\") && i === mm.ALARM_SMOKE_EXTRACTION) sendFireMail(time);\n    });\n} else {\n    // Première lecture : on note les alarmes déjà présentes.\n    alarms.forEach((a) => {\n        if (a.active || a.latched) ihm.addJournal({ time, label: a.label, event: \"présente au démarrage\" });\n    });\n}\nihm.lastAlarms = alarms;\nihm.broadcast();\nreturn null;\n\n// --- Mails d'alerte : arrêt d'urgence et incendie (désenfumage) ---------------\n// Déclenchés par l'apparition de l'alarme, et non par le bouton de la page : un\n// arrêt d'urgence ou un incendie venant d'ailleurs (client Modbus, bouton\n// physique, détecteur) est aussi signalé.\nfunction alertMailText(time, title, lastPress, conclusion) {\n    const dateTime = new Intl.DateTimeFormat(\"fr-FR\", { dateStyle: \"full\", timeStyle: \"medium\" });\n    const press = lastPress && time - lastPress.time < 5000 ? lastPress : null;\n    const origin = press\n        ? `depuis l'IHM (utilisateur : ${press.user})`\n        : \"hors de l'IHM (commande Modbus directe ou détecteur externe)\";\n    const s = ihm.state;\n    const lines = [title, \"\", `Date : ${dateTime.format(time)}`, `Origine : ${origin}`];\n    if (s.connected) {\n        lines.push(\n            `Mode : ${s.summer ? \"été\" : \"hiver\"}`,\n            `Température intérieure : ${s.t_int.toFixed(1)} °C`,\n            `Température extérieure : ${s.t_ext.toFixed(1)} °C`\n        );\n    }\n    lines.push(\"\", ...conclusion, \"\", \"-- Message automatique de l'IHM Ventilation Modbus\");\n    return lines.join(\"\\n\");\n}\n\nfunction sendAlertMail(subject, text) {\n    global.get(\"alerts\").sendToAll(subject, text)\n        .then((n) => ihm.addJournal({ time: Date.now(), label: `Mail d'alerte envoyé à ${n} destinataire(s)`, event: \"mail\" }))\n        .catch((err) => ihm.addJournal({ time: Date.now(), label: `Mail d'alerte non envoyé : ${err.message}`, event: \"mail\" }))\n        .finally(() => ihm.broadcast());\n}\n\nfunction sendEmergencyMail(time) {\n    sendAlertMail(\"[ALERTE] Arrêt d'urgence - Ventilation\", alertMailText(\n        time, \"ALERTE : l'arrêt d'urgence de la ventilation a été déclenché.\", ihm.lastEmergencyPress, [\n            \"Tous les ventilateurs sont arrêtés. Ils ne redémarreront qu'après le\",\n            \"relâchement du bouton et un acquittement depuis l'IHM de supervision.\",\n        ]));\n}\n\nfunction sendFireMail(time) {\n    sendAlertMail(\"[ALERTE] Incendie - désenfumage - Ventilation\", alertMailText(\n        time, \"ALERTE INCENDIE : le désenfumage de la ventilation a été déclenché.\", ihm.lastFirePress, [\n            \"V1, V2 et V3 extraient la fumée, V4 (insufflation) est arrêté, quels que\",\n            \"soient les modes manuels. Le désenfumage dure jusqu'à la fin de la\",\n            \"détection incendie et un acquittement depuis l'IHM de supervision.\",\n        ]));\n}",
         "outputs": 0,
         "timeout": 0,
         "noerr": 0,
@@ -80,7 +80,7 @@
         "type": "function",
         "z": "f0a1000000000101",
         "name": "État de l'automate",
-        "func": "// Réunit les quatre lectures Modbus en un seul état, au format attendu par la\n// page (public/index.html).\n// msg.topic indique la lecture : coils (FC1), fans (FC2), holding (FC3), inputs (FC4).\nconst ihm = global.get(\"ihm\");\nconst mm = global.get(\"mm\");\nconst fromRegister = global.get(\"fromRegister\");\n\nconst raw = context.get(\"raw\") || {};\nraw[msg.topic] = msg.payload;\ncontext.set(\"raw\", raw);\n\n// On recalcule l'état à chaque lecture des capteurs et alarmes (FC4), une fois\n// les trois autres lectures reçues au moins une fois.\nconst { coils, fans, holding, inputs } = raw;\nif (msg.topic !== \"inputs\" || !coils || !fans || !holding) return null;\n\nconst coil = (address) => coils[address - mm.COILS_START];\nconst ir = (address) => inputs[address - mm.IR_SENSORS_START];\nconst hr = (address) => holding[address]; // lecture FC3 à partir de l'adresse 0\nconst setting = (address) => fromRegister(hr(address));\n\nconst FAN_MODE_NAMES = { [mm.FAN_MODE_AUTO]: \"auto\", [mm.FAN_MODE_MANUAL_ON]: \"on\", [mm.FAN_MODE_MANUAL_OFF]: \"off\" };\nconst FAN_MODE_REGISTERS = [mm.HR_FAN_MODE_1, mm.HR_FAN_MODE_2, mm.HR_FAN_MODE_3, mm.HR_FAN_MODE_4];\nconst FAN_FAULT_COILS = [mm.COIL_FAN_FAULT_1, mm.COIL_FAN_FAULT_2, mm.COIL_FAN_FAULT_3, mm.COIL_FAN_FAULT_4];\nconst fanAddresses = [mm.DI_FAN_1, mm.DI_FAN_2, mm.DI_FAN_3, mm.DI_FAN_4];\nconst active = ir(mm.IR_ALARMS_ACTIVE);\nconst latched = ir(mm.IR_ALARMS_LATCHED);\n\nihm.state = {\n    connected: true,\n    t_int: fromRegister(ir(mm.IR_T_INT)),\n    t_ext: fromRegister(ir(mm.IR_T_EXT)),\n    fans: fanAddresses.map((a) => fans[a - mm.DI_FANS_START]),\n    summer: coil(mm.COIL_SUMMER_MODE),\n    force_int: coil(mm.COIL_FORCE_T_INT),\n    force_ext: coil(mm.COIL_FORCE_T_EXT),\n    forced_int: fromRegister(hr(mm.HR_T_INT_FORCED)),\n    forced_ext: fromRegister(hr(mm.HR_T_EXT_FORCED)),\n    fan_modes: FAN_MODE_REGISTERS.map((a) => FAN_MODE_NAMES[hr(a)] || \"auto\"),\n    emergency_stop: coil(mm.COIL_EMERGENCY_STOP),\n    fan_faults: FAN_FAULT_COILS.map((a) => coil(a)),\n    // Verrouillages de sécurité, déduits des alarmes mémorisées.\n    emergency_lock: Boolean(latched & (1 << mm.ALARM_EMERGENCY_STOP)),\n    fan_defects: [mm.ALARM_FAN_1, mm.ALARM_FAN_2, mm.ALARM_FAN_3, mm.ALARM_FAN_4].map((bit) => Boolean(latched & (1 << bit))),\n    settings: {\n        summer: [mm.HR_SUMMER_THRESHOLD_1, mm.HR_SUMMER_THRESHOLD_2, mm.HR_SUMMER_THRESHOLD_3].map(setting),\n        winter: [mm.HR_WINTER_THRESHOLD_1, mm.HR_WINTER_THRESHOLD_2, mm.HR_WINTER_THRESHOLD_3].map(setting),\n        winter_intake: setting(mm.HR_WINTER_INTAKE_THRESHOLD),\n        hysteresis: setting(mm.HR_HYSTERESIS),\n        t_int_high: setting(mm.HR_T_INT_HIGH_ALARM),\n    },\n    alarms: mm.ALARM_LABELS.map((label, bit) => ({\n        label,\n        active: Boolean(active & (1 << bit)),\n        latched: Boolean(latched & (1 << bit)),\n    })),\n    time: Date.now(),\n};\nihm.lastRead = ihm.state.time;\nnode.status({ fill: \"green\", shape: \"dot\", text: `T_int ${ihm.state.t_int.toFixed(1)} °C` });\nmsg.payload = ihm.state;\nreturn msg;",
+        "func": "// Réunit les quatre lectures Modbus en un seul état, au format attendu par la\n// page (public/index.html).\n// msg.topic indique la lecture : coils (FC1), fans (FC2), holding (FC3), inputs (FC4).\nconst ihm = global.get(\"ihm\");\nconst mm = global.get(\"mm\");\nconst fromRegister = global.get(\"fromRegister\");\n\nconst raw = context.get(\"raw\") || {};\nraw[msg.topic] = msg.payload;\ncontext.set(\"raw\", raw);\n\n// On recalcule l'état à chaque lecture des capteurs et alarmes (FC4), une fois\n// les trois autres lectures reçues au moins une fois.\nconst { coils, fans, holding, inputs } = raw;\nif (msg.topic !== \"inputs\" || !coils || !fans || !holding) return null;\n\nconst coil = (address) => coils[address - mm.COILS_START];\nconst ir = (address) => inputs[address - mm.IR_SENSORS_START];\nconst hr = (address) => holding[address]; // lecture FC3 à partir de l'adresse 0\nconst setting = (address) => fromRegister(hr(address));\n\nconst FAN_MODE_NAMES = { [mm.FAN_MODE_AUTO]: \"auto\", [mm.FAN_MODE_MANUAL_ON]: \"on\", [mm.FAN_MODE_MANUAL_OFF]: \"off\" };\nconst FAN_MODE_REGISTERS = [mm.HR_FAN_MODE_1, mm.HR_FAN_MODE_2, mm.HR_FAN_MODE_3, mm.HR_FAN_MODE_4];\nconst FAN_FAULT_COILS = [mm.COIL_FAN_FAULT_1, mm.COIL_FAN_FAULT_2, mm.COIL_FAN_FAULT_3, mm.COIL_FAN_FAULT_4];\nconst fanAddresses = [mm.DI_FAN_1, mm.DI_FAN_2, mm.DI_FAN_3, mm.DI_FAN_4];\nconst active = ir(mm.IR_ALARMS_ACTIVE);\nconst latched = ir(mm.IR_ALARMS_LATCHED);\n\nihm.state = {\n    connected: true,\n    t_int: fromRegister(ir(mm.IR_T_INT)),\n    t_ext: fromRegister(ir(mm.IR_T_EXT)),\n    fans: fanAddresses.map((a) => fans[a - mm.DI_FANS_START]),\n    summer: coil(mm.COIL_SUMMER_MODE),\n    force_int: coil(mm.COIL_FORCE_T_INT),\n    force_ext: coil(mm.COIL_FORCE_T_EXT),\n    forced_int: fromRegister(hr(mm.HR_T_INT_FORCED)),\n    forced_ext: fromRegister(hr(mm.HR_T_EXT_FORCED)),\n    fan_modes: FAN_MODE_REGISTERS.map((a) => FAN_MODE_NAMES[hr(a)] || \"auto\"),\n    emergency_stop: coil(mm.COIL_EMERGENCY_STOP),\n    fire_detected: coil(mm.COIL_FIRE_DETECTION),\n    fan_faults: FAN_FAULT_COILS.map((a) => coil(a)),\n    // Verrouillages de sécurité, déduits des alarmes mémorisées.\n    emergency_lock: Boolean(latched & (1 << mm.ALARM_EMERGENCY_STOP)),\n    // Désenfumage en cours : de la détection incendie jusqu'au réarmement.\n    smoke_extraction: Boolean(latched & (1 << mm.ALARM_SMOKE_EXTRACTION)),\n    fan_defects: [mm.ALARM_FAN_1, mm.ALARM_FAN_2, mm.ALARM_FAN_3, mm.ALARM_FAN_4].map((bit) => Boolean(latched & (1 << bit))),\n    settings: {\n        summer: [mm.HR_SUMMER_THRESHOLD_1, mm.HR_SUMMER_THRESHOLD_2, mm.HR_SUMMER_THRESHOLD_3].map(setting),\n        winter: [mm.HR_WINTER_THRESHOLD_1, mm.HR_WINTER_THRESHOLD_2, mm.HR_WINTER_THRESHOLD_3].map(setting),\n        winter_intake: setting(mm.HR_WINTER_INTAKE_THRESHOLD),\n        hysteresis: setting(mm.HR_HYSTERESIS),\n        t_int_high: setting(mm.HR_T_INT_HIGH_ALARM),\n    },\n    alarms: mm.ALARM_LABELS.map((label, bit) => ({\n        label,\n        active: Boolean(active & (1 << bit)),\n        latched: Boolean(latched & (1 << bit)),\n    })),\n    time: Date.now(),\n};\nihm.lastRead = ihm.state.time;\nnode.status({ fill: \"green\", shape: \"dot\", text: `T_int ${ihm.state.t_int.toFixed(1)} °C` });\nmsg.payload = ihm.state;\nreturn msg;",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
@@ -108,7 +108,7 @@
         "unitid": "1",
         "dataType": "Coil",
         "adr": "0",
-        "quantity": "10",
+        "quantity": "11",
         "rate": "500",
         "rateUnit": "ms",
         "delayOnStart": true,
@@ -506,8 +506,8 @@
         "id": "f0a1000000000119",
         "type": "function",
         "z": "f0a100000000010c",
-        "name": "Acquittement",
-        "func": "// POST api/ack : acquittement des alarmes (opérateur). Impulsion remise à\n// false par l'automate.\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\ntry {\n    msg.user = ihm.requireRole(msg.req, \"operator\");\n    msg.writes = [{ fc: 5, address: mm.COIL_ACK, quantity: 1, value: true }];\n    msg.actions = [\"Acquittement demandé\"];\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
+        "name": "Détection incendie (désenfumage)",
+        "func": "// POST api/fire { detected } : déclenche ou coupe la détection incendie (désenfumage).\n// Accessible sans connexion, comme un déclencheur manuel d'alarme incendie :\n// il ne doit jamais être bloqué. Couper la détection n'arrête pas le\n// désenfumage : le retour à la normale passe par l'acquittement.\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\ntry {\n    const { detected } = msg.payload;\n    if (typeof detected !== \"boolean\") throw new Error(\"'detected' doit etre true ou false\");\n    msg.user = ihm.currentUser(msg.req);\n    // Noté pour le mail d'alerte, qui indique qui a déclenché le désenfumage.\n    if (detected) ihm.lastFirePress = { user: msg.user ? msg.user.name : \"non connecté\", time: Date.now() };\n    msg.writes = [{ fc: 5, address: mm.COIL_FIRE_DETECTION, quantity: 1, value: detected }];\n    msg.actions = [detected ? \"Détection incendie déclenchée\" : \"Détection incendie coupée\"];\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
         "outputs": 2,
         "timeout": 0,
         "noerr": 0,
@@ -530,7 +530,7 @@
         "type": "http in",
         "z": "f0a100000000010c",
         "name": "",
-        "url": "/api/ack",
+        "url": "/api/fire",
         "method": "post",
         "upload": false,
         "swaggerDoc": "",
@@ -546,8 +546,8 @@
         "id": "f0a100000000011b",
         "type": "function",
         "z": "f0a100000000010c",
-        "name": "Panne simulée",
-        "func": "// POST api/fan-fault { fan, fault } : panne moteur simulée (administrateur).\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\nconst FAN_FAULT_COILS = [mm.COIL_FAN_FAULT_1, mm.COIL_FAN_FAULT_2, mm.COIL_FAN_FAULT_3, mm.COIL_FAN_FAULT_4];\ntry {\n    msg.user = ihm.requireRole(msg.req, \"admin\");\n    const { fan, fault } = msg.payload;\n    if (![1, 2, 3, 4].includes(fan)) throw new Error(\"'fan' doit valoir 1, 2, 3 ou 4\");\n    if (typeof fault !== \"boolean\") throw new Error(\"'fault' doit etre true ou false\");\n    msg.writes = [{ fc: 5, address: FAN_FAULT_COILS[fan - 1], quantity: 1, value: fault }];\n    msg.actions = [`Panne simulée V${fan} ${fault ? \"activée\" : \"retirée\"}`];\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
+        "name": "Acquittement",
+        "func": "// POST api/ack : acquittement des alarmes (opérateur). Impulsion remise à\n// false par l'automate.\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\ntry {\n    msg.user = ihm.requireRole(msg.req, \"operator\");\n    msg.writes = [{ fc: 5, address: mm.COIL_ACK, quantity: 1, value: true }];\n    msg.actions = [\"Acquittement demandé\"];\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
         "outputs": 2,
         "timeout": 0,
         "noerr": 0,
@@ -570,7 +570,7 @@
         "type": "http in",
         "z": "f0a100000000010c",
         "name": "",
-        "url": "/api/fan-fault",
+        "url": "/api/ack",
         "method": "post",
         "upload": false,
         "swaggerDoc": "",
@@ -586,8 +586,8 @@
         "id": "f0a100000000011d",
         "type": "function",
         "z": "f0a100000000010c",
-        "name": "Réglages des seuils",
-        "func": "// POST api/settings : tous les réglages en une seule écriture (FC16), car\n// l'automate vérifie la cohérence de l'ensemble (administrateur).\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\nconst toRegister = global.get(\"toRegister\");\n\n// Registre, libellé du journal, et lecture dans l'objet échangé avec la page\n// { summer: [v1, v2, v3], winter: [...], winter_intake, hysteresis, t_int_high }.\nconst SETTINGS = [\n    ...[1, 2, 3].map((n) => ({ address: mm[`HR_SUMMER_THRESHOLD_${n}`], label: `Seuil V${n} été`, get: (s) => s.summer[n - 1] })),\n    ...[1, 2, 3].map((n) => ({ address: mm[`HR_WINTER_THRESHOLD_${n}`], label: `Seuil V${n} hiver`, get: (s) => s.winter[n - 1] })),\n    { address: mm.HR_WINTER_INTAKE_THRESHOLD, label: \"Seuil insufflation V4 hiver\", get: (s) => s.winter_intake },\n    { address: mm.HR_HYSTERESIS, label: \"Hystérésis\", get: (s) => s.hysteresis },\n    { address: mm.HR_T_INT_HIGH_ALARM, label: \"Seuil alarme haute\", get: (s) => s.t_int_high },\n];\n\n// Mêmes règles que Settings.errors() dans automate.py : on les vérifie ici pour\n// répondre un message clair, l'automate refusant de toute façon un réglage incohérent.\nfunction checkSettings(body) {\n    const isNumber = (v) => typeof v === \"number\" && Number.isFinite(v);\n    const inRange = (v, min, max) => isNumber(v) && v >= min && v <= max;\n    const s = {\n        summer: body.summer,\n        winter: body.winter,\n        winter_intake: body.winter_intake,\n        hysteresis: body.hysteresis,\n        t_int_high: body.t_int_high,\n    };\n    for (const season of [\"summer\", \"winter\"]) {\n        const name = season === \"summer\" ? \"été\" : \"hiver\";\n        const v = s[season];\n        if (!Array.isArray(v) || v.length !== 3 || !v.every((t) => inRange(t, mm.SETPOINT_MIN, mm.SETPOINT_MAX))) {\n            throw new Error(`seuils ${name} : 3 valeurs entre ${mm.SETPOINT_MIN} et ${mm.SETPOINT_MAX} °C attendues`);\n        }\n        if (!(v[0] <= v[1] && v[1] <= v[2])) throw new Error(`seuils ${name} : il faut V1 ≤ V2 ≤ V3`);\n    }\n    for (const [key, name] of [[\"winter_intake\", \"seuil insufflation V4 hiver\"], [\"t_int_high\", \"seuil alarme haute\"]]) {\n        if (!inRange(s[key], mm.SETPOINT_MIN, mm.SETPOINT_MAX)) {\n            throw new Error(`${name} : valeur entre ${mm.SETPOINT_MIN} et ${mm.SETPOINT_MAX} °C attendue`);\n        }\n    }\n    if (!inRange(s.hysteresis, mm.HYSTERESIS_MIN, mm.HYSTERESIS_MAX)) {\n        throw new Error(`hystérésis : valeur entre ${mm.HYSTERESIS_MIN} et ${mm.HYSTERESIS_MAX} °C attendue`);\n    }\n    // Arrondi au dixième, la précision des registres.\n    const round = (v) => Math.round(v * mm.TEMPERATURE_SCALE) / mm.TEMPERATURE_SCALE;\n    return {\n        summer: s.summer.map(round),\n        winter: s.winter.map(round),\n        winter_intake: round(s.winter_intake),\n        hysteresis: round(s.hysteresis),\n        t_int_high: round(s.t_int_high),\n    };\n}\n\ntry {\n    msg.user = ihm.requireRole(msg.req, \"admin\");\n    if (!ihm.state.connected) throw new Error(\"automate injoignable\");\n    const settings = checkSettings(msg.payload);\n    const before = ihm.state.settings;\n    const values = new Array(mm.HR_SETTINGS_COUNT).fill(0);\n    for (const s of SETTINGS) values[s.address - mm.HR_SETTINGS_START] = toRegister(s.get(settings));\n    msg.writes = [{ fc: 16, address: mm.HR_SETTINGS_START, quantity: mm.HR_SETTINGS_COUNT, value: values }];\n    msg.actions = SETTINGS.filter((s) => s.get(settings) !== s.get(before))\n        .map((s) => `${s.label} : de ${s.get(before).toFixed(1)} à ${s.get(settings).toFixed(1)} °C`);\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
+        "name": "Panne simulée",
+        "func": "// POST api/fan-fault { fan, fault } : panne moteur simulée (administrateur).\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\nconst FAN_FAULT_COILS = [mm.COIL_FAN_FAULT_1, mm.COIL_FAN_FAULT_2, mm.COIL_FAN_FAULT_3, mm.COIL_FAN_FAULT_4];\ntry {\n    msg.user = ihm.requireRole(msg.req, \"admin\");\n    const { fan, fault } = msg.payload;\n    if (![1, 2, 3, 4].includes(fan)) throw new Error(\"'fan' doit valoir 1, 2, 3 ou 4\");\n    if (typeof fault !== \"boolean\") throw new Error(\"'fault' doit etre true ou false\");\n    msg.writes = [{ fc: 5, address: FAN_FAULT_COILS[fan - 1], quantity: 1, value: fault }];\n    msg.actions = [`Panne simulée V${fan} ${fault ? \"activée\" : \"retirée\"}`];\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
         "outputs": 2,
         "timeout": 0,
         "noerr": 0,
@@ -610,7 +610,7 @@
         "type": "http in",
         "z": "f0a100000000010c",
         "name": "",
-        "url": "/api/settings",
+        "url": "/api/fan-fault",
         "method": "post",
         "upload": false,
         "swaggerDoc": "",
@@ -626,8 +626,8 @@
         "id": "f0a100000000011f",
         "type": "function",
         "z": "f0a100000000010c",
-        "name": "Réglages par défaut",
-        "func": "// POST api/settings/defaults : retour aux réglages par défaut (administrateur).\n// L'automate connaît seul les valeurs par défaut : on lui envoie la commande,\n// une impulsion qu'il remet à false.\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\ntry {\n    msg.user = ihm.requireRole(msg.req, \"admin\");\n    if (!ihm.state.connected) throw new Error(\"automate injoignable\");\n    msg.writes = [{ fc: 5, address: mm.COIL_RESTORE_DEFAULTS, quantity: 1, value: true }];\n    msg.actions = [\"Retour aux réglages par défaut\"];\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
+        "name": "Réglages des seuils",
+        "func": "// POST api/settings : tous les réglages en une seule écriture (FC16), car\n// l'automate vérifie la cohérence de l'ensemble (administrateur).\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\nconst toRegister = global.get(\"toRegister\");\n\n// Registre, libellé du journal, et lecture dans l'objet échangé avec la page\n// { summer: [v1, v2, v3], winter: [...], winter_intake, hysteresis, t_int_high }.\nconst SETTINGS = [\n    ...[1, 2, 3].map((n) => ({ address: mm[`HR_SUMMER_THRESHOLD_${n}`], label: `Seuil V${n} été`, get: (s) => s.summer[n - 1] })),\n    ...[1, 2, 3].map((n) => ({ address: mm[`HR_WINTER_THRESHOLD_${n}`], label: `Seuil V${n} hiver`, get: (s) => s.winter[n - 1] })),\n    { address: mm.HR_WINTER_INTAKE_THRESHOLD, label: \"Seuil insufflation V4 hiver\", get: (s) => s.winter_intake },\n    { address: mm.HR_HYSTERESIS, label: \"Hystérésis\", get: (s) => s.hysteresis },\n    { address: mm.HR_T_INT_HIGH_ALARM, label: \"Seuil alarme haute\", get: (s) => s.t_int_high },\n];\n\n// Mêmes règles que Settings.errors() dans automate.py : on les vérifie ici pour\n// répondre un message clair, l'automate refusant de toute façon un réglage incohérent.\nfunction checkSettings(body) {\n    const isNumber = (v) => typeof v === \"number\" && Number.isFinite(v);\n    const inRange = (v, min, max) => isNumber(v) && v >= min && v <= max;\n    const s = {\n        summer: body.summer,\n        winter: body.winter,\n        winter_intake: body.winter_intake,\n        hysteresis: body.hysteresis,\n        t_int_high: body.t_int_high,\n    };\n    for (const season of [\"summer\", \"winter\"]) {\n        const name = season === \"summer\" ? \"été\" : \"hiver\";\n        const v = s[season];\n        if (!Array.isArray(v) || v.length !== 3 || !v.every((t) => inRange(t, mm.SETPOINT_MIN, mm.SETPOINT_MAX))) {\n            throw new Error(`seuils ${name} : 3 valeurs entre ${mm.SETPOINT_MIN} et ${mm.SETPOINT_MAX} °C attendues`);\n        }\n        if (!(v[0] <= v[1] && v[1] <= v[2])) throw new Error(`seuils ${name} : il faut V1 ≤ V2 ≤ V3`);\n    }\n    for (const [key, name] of [[\"winter_intake\", \"seuil insufflation V4 hiver\"], [\"t_int_high\", \"seuil alarme haute\"]]) {\n        if (!inRange(s[key], mm.SETPOINT_MIN, mm.SETPOINT_MAX)) {\n            throw new Error(`${name} : valeur entre ${mm.SETPOINT_MIN} et ${mm.SETPOINT_MAX} °C attendue`);\n        }\n    }\n    if (!inRange(s.hysteresis, mm.HYSTERESIS_MIN, mm.HYSTERESIS_MAX)) {\n        throw new Error(`hystérésis : valeur entre ${mm.HYSTERESIS_MIN} et ${mm.HYSTERESIS_MAX} °C attendue`);\n    }\n    // Arrondi au dixième, la précision des registres.\n    const round = (v) => Math.round(v * mm.TEMPERATURE_SCALE) / mm.TEMPERATURE_SCALE;\n    return {\n        summer: s.summer.map(round),\n        winter: s.winter.map(round),\n        winter_intake: round(s.winter_intake),\n        hysteresis: round(s.hysteresis),\n        t_int_high: round(s.t_int_high),\n    };\n}\n\ntry {\n    msg.user = ihm.requireRole(msg.req, \"admin\");\n    if (!ihm.state.connected) throw new Error(\"automate injoignable\");\n    const settings = checkSettings(msg.payload);\n    const before = ihm.state.settings;\n    const values = new Array(mm.HR_SETTINGS_COUNT).fill(0);\n    for (const s of SETTINGS) values[s.address - mm.HR_SETTINGS_START] = toRegister(s.get(settings));\n    msg.writes = [{ fc: 16, address: mm.HR_SETTINGS_START, quantity: mm.HR_SETTINGS_COUNT, value: values }];\n    msg.actions = SETTINGS.filter((s) => s.get(settings) !== s.get(before))\n        .map((s) => `${s.label} : de ${s.get(before).toFixed(1)} à ${s.get(settings).toFixed(1)} °C`);\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
         "outputs": 2,
         "timeout": 0,
         "noerr": 0,
@@ -650,7 +650,7 @@
         "type": "http in",
         "z": "f0a100000000010c",
         "name": "",
-        "url": "/api/settings/defaults",
+        "url": "/api/settings",
         "method": "post",
         "upload": false,
         "swaggerDoc": "",
@@ -664,15 +664,55 @@
     },
     {
         "id": "f0a1000000000121",
+        "type": "function",
+        "z": "f0a100000000010c",
+        "name": "Réglages par défaut",
+        "func": "// POST api/settings/defaults : retour aux réglages par défaut (administrateur).\n// L'automate connaît seul les valeurs par défaut : on lui envoie la commande,\n// une impulsion qu'il remet à false.\nconst ihm = global.get(\"ihm\");\nconst mm = ihm.mm;\ntry {\n    msg.user = ihm.requireRole(msg.req, \"admin\");\n    if (!ihm.state.connected) throw new Error(\"automate injoignable\");\n    msg.writes = [{ fc: 5, address: mm.COIL_RESTORE_DEFAULTS, quantity: 1, value: true }];\n    msg.actions = [\"Retour aux réglages par défaut\"];\n    return [msg, null];\n} catch (err) {\n    return [null, ihm.replyError(msg, err)];\n}",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 520,
+        "y": 540,
+        "wires": [
+            [
+                "f0a100000000010f"
+            ],
+            [
+                "f0a100000000010d"
+            ]
+        ]
+    },
+    {
+        "id": "f0a1000000000122",
+        "type": "http in",
+        "z": "f0a100000000010c",
+        "name": "",
+        "url": "/api/settings/defaults",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 220,
+        "y": 540,
+        "wires": [
+            [
+                "f0a1000000000121"
+            ]
+        ]
+    },
+    {
+        "id": "f0a1000000000123",
         "type": "tab",
         "label": "Pages et accès",
         "disabled": false,
         "info": "Pages de l'IHM (public/), flux temps réel, connexion opérateur / administrateur, rapport PDF et alertes mail."
     },
     {
-        "id": "f0a1000000000122",
+        "id": "f0a1000000000124",
         "type": "http response",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "statusCode": "",
         "headers": {},
@@ -681,9 +721,9 @@
         "wires": []
     },
     {
-        "id": "f0a1000000000123",
+        "id": "f0a1000000000125",
         "type": "function",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "Pages de l'IHM",
         "func": "// Sert les pages de l'IHM (public/).\nconst fs = global.get(\"fs\");\nconst path = global.get(\"path\");\nconst FILES = {\n    \"/\": [\"index.html\", \"text/html; charset=utf-8\"],\n    \"/alertes\": [\"alertes.html\", \"text/html; charset=utf-8\"],\n    \"/common.css\": [\"common.css\", \"text/css; charset=utf-8\"],\n};\n// Les pages utilisent des adresses relatives : la supervision doit être\n// ouverte avec la barre finale (/ihm/ et non /ihm).\nconst url = msg.req.originalUrl.split(\"?\")[0];\nif (msg.req.route.path === \"/\" && !url.endsWith(\"/\")) {\n    msg.statusCode = 301;\n    msg.headers = { Location: url + \"/\" };\n    msg.payload = \"\";\n    return msg;\n}\nconst [file, type] = FILES[msg.req.route.path];\nmsg.statusCode = 200;\nmsg.headers = { \"Content-Type\": type, \"Cache-Control\": \"no-cache\" };\nmsg.payload = fs.readFileSync(path.join(global.get(\"publicDir\"), file), \"utf8\");\nreturn msg;",
         "outputs": 1,
@@ -696,14 +736,14 @@
         "y": 60,
         "wires": [
             [
-                "f0a1000000000122"
+                "f0a1000000000124"
             ]
         ]
     },
     {
-        "id": "f0a1000000000124",
+        "id": "f0a1000000000126",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/",
         "method": "get",
@@ -713,14 +753,14 @@
         "y": 60,
         "wires": [
             [
-                "f0a1000000000123"
+                "f0a1000000000125"
             ]
         ]
     },
     {
-        "id": "f0a1000000000125",
+        "id": "f0a1000000000127",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/alertes",
         "method": "get",
@@ -730,14 +770,14 @@
         "y": 110,
         "wires": [
             [
-                "f0a1000000000123"
+                "f0a1000000000125"
             ]
         ]
     },
     {
-        "id": "f0a1000000000126",
+        "id": "f0a1000000000128",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/common.css",
         "method": "get",
@@ -747,14 +787,14 @@
         "y": 160,
         "wires": [
             [
-                "f0a1000000000123"
+                "f0a1000000000125"
             ]
         ]
     },
     {
-        "id": "f0a1000000000127",
+        "id": "f0a1000000000129",
         "type": "function",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "Flux temps réel",
         "func": "// GET events : flux temps réel (Server-Sent Events). La connexion reste\n// ouverte, et « Outils partagés » y écrit l'état à chaque lecture de l'automate.\nconst ihm = global.get(\"ihm\");\nconst res = msg.res._res;\nres.writeHead(200, {\n    \"Content-Type\": \"text/event-stream\",\n    \"Cache-Control\": \"no-cache\",\n    Connection: \"keep-alive\",\n});\nres.write(`data: ${JSON.stringify({ ...ihm.state, journal: ihm.journal })}\\n\\n`);\nihm.sseClients.add(res);\nmsg.req.on(\"close\", () => ihm.sseClients.delete(res));\nnode.status({ text: `${ihm.sseClients.size} page(s) ouverte(s)` });\nreturn null;",
         "outputs": 0,
@@ -768,9 +808,9 @@
         "wires": []
     },
     {
-        "id": "f0a1000000000128",
+        "id": "f0a100000000012a",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/events",
         "method": "get",
@@ -780,14 +820,14 @@
         "y": 210,
         "wires": [
             [
-                "f0a1000000000127"
+                "f0a1000000000129"
             ]
         ]
     },
     {
-        "id": "f0a1000000000129",
+        "id": "f0a100000000012b",
         "type": "function",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "Session en cours",
         "func": "// GET api/session : utilisateur connecté, ou null.\nconst ihm = global.get(\"ihm\");\nreturn ihm.reply(msg, 200, { ok: true, user: ihm.sessionInfo(ihm.currentUser(msg.req)) });",
         "outputs": 1,
@@ -800,14 +840,14 @@
         "y": 260,
         "wires": [
             [
-                "f0a1000000000122"
+                "f0a1000000000124"
             ]
         ]
     },
     {
-        "id": "f0a100000000012a",
+        "id": "f0a100000000012c",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/session",
         "method": "get",
@@ -817,14 +857,14 @@
         "y": 260,
         "wires": [
             [
-                "f0a1000000000129"
+                "f0a100000000012b"
             ]
         ]
     },
     {
-        "id": "f0a100000000012b",
+        "id": "f0a100000000012d",
         "type": "function",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "Connexion",
         "func": "// POST api/login { username, password } : ouvre une session (cookie).\nconst ihm = global.get(\"ihm\");\ntry {\n    const { username, password } = msg.payload || {};\n    const { user, cookie } = ihm.login(String(username || \"\"), String(password || \"\"));\n    ihm.logAction(user, \"Connexion\");\n    return ihm.reply(msg, 200, { ok: true, user: ihm.sessionInfo(user) }, { \"Set-Cookie\": cookie });\n} catch (err) {\n    return ihm.replyError(msg, err);\n}",
         "outputs": 1,
@@ -837,14 +877,14 @@
         "y": 310,
         "wires": [
             [
-                "f0a1000000000122"
+                "f0a1000000000124"
             ]
         ]
     },
     {
-        "id": "f0a100000000012c",
+        "id": "f0a100000000012e",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/login",
         "method": "post",
@@ -854,14 +894,14 @@
         "y": 310,
         "wires": [
             [
-                "f0a100000000012b"
+                "f0a100000000012d"
             ]
         ]
     },
     {
-        "id": "f0a100000000012d",
+        "id": "f0a100000000012f",
         "type": "function",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "Déconnexion",
         "func": "// POST api/logout : ferme la session.\nconst ihm = global.get(\"ihm\");\nconst user = ihm.currentUser(msg.req);\nconst cookie = ihm.logout(msg.req);\nif (user) ihm.logAction(user, \"Déconnexion\");\nreturn ihm.reply(msg, 200, { ok: true }, { \"Set-Cookie\": cookie });",
         "outputs": 1,
@@ -874,14 +914,14 @@
         "y": 360,
         "wires": [
             [
-                "f0a1000000000122"
+                "f0a1000000000124"
             ]
         ]
     },
     {
-        "id": "f0a100000000012e",
+        "id": "f0a1000000000130",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/logout",
         "method": "post",
@@ -891,14 +931,14 @@
         "y": 360,
         "wires": [
             [
-                "f0a100000000012d"
+                "f0a100000000012f"
             ]
         ]
     },
     {
-        "id": "f0a100000000012f",
+        "id": "f0a1000000000131",
         "type": "function",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "Rapport PDF",
         "func": "// GET api/report.pdf : rapport d'alarmes en PDF (opérateur), produit par\n// report.js.\nconst ihm = global.get(\"ihm\");\nlet user;\ntry {\n    user = ihm.requireRole(msg.req, \"operator\");\n} catch (err) {\n    return ihm.replyError(msg, err);\n}\nconst res = msg.res._res;\nconst stamp = new Date().toISOString().slice(0, 16).replace(\"T\", \"_\").replace(\":\", \"h\");\nres.writeHead(200, {\n    \"Content-Type\": \"application/pdf\",\n    \"Content-Disposition\": `attachment; filename=\"rapport-alarmes_${stamp}.pdf\"`,\n});\nglobal.get(\"writeReport\")(res, {\n    state: ihm.state,\n    journal: ihm.journal,\n    startedAt: ihm.startedAt,\n    user,\n    journalSize: ihm.JOURNAL_SIZE,\n});\nreturn null;",
         "outputs": 1,
@@ -911,14 +951,14 @@
         "y": 410,
         "wires": [
             [
-                "f0a1000000000122"
+                "f0a1000000000124"
             ]
         ]
     },
     {
-        "id": "f0a1000000000130",
+        "id": "f0a1000000000132",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/report.pdf",
         "method": "get",
@@ -928,14 +968,14 @@
         "y": 410,
         "wires": [
             [
-                "f0a100000000012f"
+                "f0a1000000000131"
             ]
         ]
     },
     {
-        "id": "f0a1000000000131",
+        "id": "f0a1000000000133",
         "type": "function",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "Alertes mail",
         "func": "// Alertes par mail (administrateur) : destinataires et compte d'envoi, gérés\n// par alerts.js (enregistrés dans nodered/data).\n// msg.req.route.path indique la demande.\nconst ihm = global.get(\"ihm\");\nconst alerts = global.get(\"alerts\");\nconst route = msg.req.route.path;\nconst body = msg.payload || {};\n\nasync function handle() {\n    const user = ihm.requireRole(msg.req, \"admin\"); // adresses personnelles : visibles par l'admin seulement\n    switch (`${msg.req.method} ${route}`) {\n        case \"GET /api/alert-emails\":\n            return { ok: true, emails: alerts.getEmails(), account: alerts.accountStatus() };\n        case \"POST /api/alert-emails\": {\n            const email = alerts.addEmail(body.email);\n            ihm.logAction(user, `Destinataire d'alerte ajouté : ${email}`);\n            return { ok: true, emails: alerts.getEmails() };\n        }\n        case \"POST /api/alert-emails/delete\": {\n            const email = alerts.removeEmail(body.email);\n            ihm.logAction(user, `Destinataire d'alerte retiré : ${email}`);\n            return { ok: true, emails: alerts.getEmails() };\n        }\n        case \"POST /api/mail-account\": {\n            const result = await alerts.setAccount(body);\n            ihm.logAction(user, `Compte d'envoi des alertes : ${result.user}`);\n            return { ok: true, account: alerts.accountStatus() };\n        }\n        case \"POST /api/mail-account/delete\":\n            alerts.clearAccount();\n            ihm.logAction(user, \"Compte d'envoi des alertes supprimé\");\n            return { ok: true, account: alerts.accountStatus() };\n        case \"POST /api/alert-emails/test\": {\n            const n = await alerts.sendToAll(\n                \"[TEST] Alerte Ventilation\",\n                `Mail de test envoyé depuis l'IHM par ${user.name}.\\n\\n` +\n                    \"Ces adresses recevront un mail d'alerte à chaque arrêt d'urgence.\\n\\n\" +\n                    \"-- Message automatique de l'IHM Ventilation Modbus\"\n            );\n            ihm.logAction(user, `Mail de test envoyé à ${n} destinataire(s)`);\n            return { ok: true, sent: n };\n        }\n    }\n    throw ihm.httpError(404, \"introuvable\");\n}\n\nhandle()\n    .then((payload) => node.send(ihm.reply(msg, 200, payload)))\n    .catch((err) => node.send(ihm.replyError(msg, err)));\nreturn null;",
         "outputs": 1,
@@ -948,14 +988,14 @@
         "y": 460,
         "wires": [
             [
-                "f0a1000000000122"
+                "f0a1000000000124"
             ]
         ]
     },
     {
-        "id": "f0a1000000000132",
+        "id": "f0a1000000000134",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/alert-emails",
         "method": "get",
@@ -965,14 +1005,14 @@
         "y": 460,
         "wires": [
             [
-                "f0a1000000000131"
+                "f0a1000000000133"
             ]
         ]
     },
     {
-        "id": "f0a1000000000133",
+        "id": "f0a1000000000135",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/alert-emails",
         "method": "post",
@@ -982,14 +1022,14 @@
         "y": 510,
         "wires": [
             [
-                "f0a1000000000131"
+                "f0a1000000000133"
             ]
         ]
     },
     {
-        "id": "f0a1000000000134",
+        "id": "f0a1000000000136",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/alert-emails/delete",
         "method": "post",
@@ -999,14 +1039,14 @@
         "y": 560,
         "wires": [
             [
-                "f0a1000000000131"
+                "f0a1000000000133"
             ]
         ]
     },
     {
-        "id": "f0a1000000000135",
+        "id": "f0a1000000000137",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/mail-account",
         "method": "post",
@@ -1016,14 +1056,14 @@
         "y": 610,
         "wires": [
             [
-                "f0a1000000000131"
+                "f0a1000000000133"
             ]
         ]
     },
     {
-        "id": "f0a1000000000136",
+        "id": "f0a1000000000138",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/mail-account/delete",
         "method": "post",
@@ -1033,14 +1073,14 @@
         "y": 660,
         "wires": [
             [
-                "f0a1000000000131"
+                "f0a1000000000133"
             ]
         ]
     },
     {
-        "id": "f0a1000000000137",
+        "id": "f0a1000000000139",
         "type": "http in",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "name": "",
         "url": "/api/alert-emails/test",
         "method": "post",
@@ -1050,12 +1090,12 @@
         "y": 710,
         "wires": [
             [
-                "f0a1000000000131"
+                "f0a1000000000133"
             ]
         ]
     },
     {
-        "id": "f0a1000000000138",
+        "id": "f0a100000000013a",
         "type": "ui-base",
         "name": "Ventilation",
         "path": "/dashboard",
@@ -1075,7 +1115,7 @@
         "allowInstall": false
     },
     {
-        "id": "f0a1000000000139",
+        "id": "f0a100000000013b",
         "type": "ui-theme",
         "name": "Plein écran",
         "colors": {
@@ -1094,14 +1134,14 @@
         }
     },
     {
-        "id": "f0a100000000013a",
+        "id": "f0a100000000013c",
         "type": "ui-page",
         "name": "IHM",
-        "ui": "f0a1000000000138",
+        "ui": "f0a100000000013a",
         "path": "/ihm",
         "icon": "fan",
         "layout": "grid",
-        "theme": "f0a1000000000139",
+        "theme": "f0a100000000013b",
         "breakpoints": [
             {
                 "name": "Default",
@@ -1131,10 +1171,10 @@
         "disabled": "false"
     },
     {
-        "id": "f0a100000000013b",
+        "id": "f0a100000000013d",
         "type": "ui-group",
         "name": "IHM",
-        "page": "f0a100000000013a",
+        "page": "f0a100000000013c",
         "width": 12,
         "height": 1,
         "order": 1,
@@ -1146,10 +1186,10 @@
         "tab": ""
     },
     {
-        "id": "f0a100000000013c",
+        "id": "f0a100000000013e",
         "type": "ui-template",
-        "z": "f0a1000000000121",
-        "group": "f0a100000000013b",
+        "z": "f0a1000000000123",
+        "group": "f0a100000000013d",
         "page": "",
         "ui": "",
         "name": "IHM dans le tableau de bord",
@@ -1170,12 +1210,12 @@
         ]
     },
     {
-        "id": "f0a100000000013d",
+        "id": "f0a100000000013f",
         "type": "ui-template",
-        "z": "f0a1000000000121",
+        "z": "f0a1000000000123",
         "group": "",
         "page": "",
-        "ui": "f0a1000000000138",
+        "ui": "f0a100000000013a",
         "name": "Sans marges",
         "order": 0,
         "width": 0,

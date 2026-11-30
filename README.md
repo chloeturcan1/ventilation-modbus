@@ -124,10 +124,17 @@ les autres, **mode manuel compris** :
 1. **Arrêt d'urgence (AU)** : tous les ventilateurs s'arrêtent. Quand on
    relâche le bouton, **rien ne redémarre** tant que l'opérateur n'a pas
    acquitté (réarmement), pour qu'une machine ne reparte jamais toute seule.
-2. **Contrôle de rotation** : si un ventilateur est commandé mais qu'aucun
+2. **Désenfumage** (incendie détecté) : V1, V2 et V3 extraient la fumée et
+   **V4 s'arrête**, car il insufflerait de l'air frais qui alimenterait le feu.
+   Le désenfumage passe avant le mode manuel et même avant les défauts de
+   rotation : comme un vrai ventilateur de désenfumage, il n'est pas arrêté par
+   ses protections. Il dure jusqu'à la **fin de la détection, puis un
+   acquittement** (réarmement). Seul l'arrêt d'urgence l'emporte sur lui : c'est
+   une commande volontaire, par exemple des pompiers qui interviennent.
+3. **Contrôle de rotation** : si un ventilateur est commandé mais qu'aucun
    retour de marche n'arrive pendant **2 s**, il passe en défaut et reste
    verrouillé à l'arrêt jusqu'à l'acquittement.
-3. **Mode manuel**, puis **logique automatique**.
+4. **Mode manuel**, puis **logique automatique**.
 
 **Mode dégradé** : un capteur qui mesure hors de sa plage (−40 à 80 °C) est
 considéré en défaut (câble coupé, sonde HS) :
@@ -145,6 +152,7 @@ considéré en défaut (câble coupé, sonde HS) :
 | Température intérieure haute | T_int ≥ 35 °C (hystérésis 0,5 °C) |
 | Défaut capteur T_int / T_ext | mesure hors de la plage −40 à 80 °C |
 | Défaut rotation V1 à V4 | commandé sans retour de marche pendant 2 s |
+| Incendie : désenfumage | détection incendie (bouton **INCENDIE** de l'IHM ou coil 10) |
 
 Chaque alarme est **mémorisée** dès que sa cause apparaît. L'**acquittement**
 efface les alarmes mémorisées dont la cause a disparu ; une alarme dont la
@@ -169,22 +177,36 @@ stateDiagram-v2
         Marche --> Arret : Auto - T_int sous seuil moins hystérésis<br/>ou Manu arrêt
     }
 
+    state "Désenfumage<br/>(V1 à V3 marche, V4 arrêt)" as Desenf {
+        state "Incendie détecté" as Feu
+        state "Détection terminée,<br/>à acquitter" as FinFeu
+        [*] --> Feu
+        Feu --> FinFeu : fin de détection
+        FinFeu --> Feu : nouvelle détection
+    }
+
     state "Défaut rotation<br/>(verrouillé à l'arrêt)" as Defaut
     state "Arrêt d'urgence<br/>(tous arrêtés)" as AU
     state "Attente de réarmement" as Rearm
 
     Normal --> Defaut : commandé sans retour<br/>de marche pendant 2 s
     Defaut --> Normal : acquittement
+    Normal --> Desenf : détection incendie
+    Defaut --> Desenf : détection incendie
+    Desenf --> Normal : acquittement,<br/>détection terminée
     Normal --> AU : bouton AU enfoncé
     Defaut --> AU : bouton AU enfoncé
+    Desenf --> AU : bouton AU enfoncé
     AU --> Rearm : bouton AU relâché
     Rearm --> AU : bouton AU enfoncé
     Rearm --> Normal : acquittement
+    Rearm --> Desenf : acquittement,<br/>désenfumage pas terminé
 ```
 
-Priorités : arrêt d'urgence, puis défaut de rotation, puis mode manuel, puis
-logique automatique. En sortant d'un défaut ou d'un arrêt d'urgence, le
-ventilateur ne repart **qu'après l'acquittement** de l'opérateur.
+Priorités : arrêt d'urgence, puis désenfumage, puis défaut de rotation, puis
+mode manuel, puis logique automatique. En sortant d'un défaut, d'un arrêt
+d'urgence ou d'un désenfumage, le ventilateur ne reprend son fonctionnement
+normal **qu'après l'acquittement** de l'opérateur.
 
 **Une alarme** (couleurs du bandeau de l'IHM) :
 
@@ -208,7 +230,7 @@ stateDiagram-v2
 Comme un vrai API, le programme tourne en boucle toutes les **0,2 s** :
 
 1. lecture des entrées Modbus (mode été/hiver, forçages, modes auto/manu,
-   arrêt d'urgence, acquittement) ;
+   arrêt d'urgence, détection incendie, acquittement) ;
 2. calcul : températures, alarmes, logique automatique, puis commande des
    ventilateurs après modes et sécurités ;
 3. écriture des sorties Modbus (températures, mots d'alarmes, état des
@@ -219,7 +241,7 @@ flowchart TD
     START(["Début du cycle<br/>(toutes les 0,2 s)"]) --> IN
 
     subgraph E1["1. Lecture des entrées Modbus"]
-        IN["Coils : mode été/hiver, forçages,<br/>arrêt d'urgence, acquittement, pannes simulées<br/>Holding registers : valeurs forcées,<br/>modes auto/manu, réglages"]
+        IN["Coils : mode été/hiver, forçages,<br/>arrêt d'urgence, incendie, acquittement, pannes simulées<br/>Holding registers : valeurs forcées,<br/>modes auto/manu, réglages"]
         IN --> OK{"Réglages<br/>cohérents ?"}
         OK -- oui --> APPLY["Appliquer les<br/>nouveaux réglages"]
         OK -- non --> KEEP["Réécrire les réglages<br/>en vigueur dans les registres"]
@@ -230,7 +252,7 @@ flowchart TD
         TEMP --> CAPT["Capteurs dans la plage<br/>−40 à 80 °C ?"]
         CAPT --> ALM["Alarmes : actives et mémorisées,<br/>puis acquittement demandé"]
         ALM --> AUTO["Logique automatique<br/>seuils été/hiver, hystérésis, V4,<br/>mode dégradé si capteur HS"]
-        AUTO --> PRIO["Commande de chaque ventilateur :<br/>AU, puis défaut, puis manuel, puis auto"]
+        AUTO --> PRIO["Commande de chaque ventilateur :<br/>AU, puis désenfumage, puis défaut,<br/>puis manuel, puis auto"]
     end
 
     subgraph E3["3. Écriture des sorties Modbus"]
@@ -252,6 +274,7 @@ Tout le monde peut **consulter** l'IHM. Les commandes demandent de se connecter
 |---|:---:|:---:|:---:|
 | Consulter températures, ventilateurs, alarmes, journal | ✓ | ✓ | ✓ |
 | Arrêt d'urgence (enfoncer / relâcher) | ✓ | ✓ | ✓ |
+| Détection incendie (déclencher / couper) | ✓ | ✓ | ✓ |
 | Acquitter les alarmes (réarmement) | | ✓ | ✓ |
 | Mode été / hiver, modes auto / marche / arrêt | | ✓ | ✓ |
 | Exporter le rapport d'alarmes en PDF | | ✓ | ✓ |
@@ -259,9 +282,10 @@ Tout le monde peut **consulter** l'IHM. Les commandes demandent de se connecter
 | Gérer les destinataires des alertes par mail | | | ✓ |
 | Forcer les températures, simuler des pannes (tests) | | | ✓ |
 
-L'**arrêt d'urgence** reste accessible sans connexion : une sécurité ne doit
-jamais être bloquée par un mot de passe. Le relâcher ne relance rien, puisque
-le réarmement passe par l'acquittement, réservé aux utilisateurs connectés.
+L'**arrêt d'urgence** et la **détection incendie** restent accessibles sans
+connexion : une sécurité ne doit jamais être bloquée par un mot de passe. Les
+relâcher ne relance rien, puisque le réarmement passe par l'acquittement,
+réservé aux utilisateurs connectés.
 
 Comptes par défaut :
 
@@ -322,9 +346,22 @@ L'IHM vérifie les mêmes règles pour afficher un message clair. Chaque
 modification est inscrite dans le journal, avec l'ancienne et la nouvelle
 valeur, et les réglages en vigueur figurent dans le rapport PDF.
 
-Les réglages sont conservés tant que l'automate tourne. Ils reviennent aux
-valeurs par défaut quand on le redémarre, et `client.py` les remet aussi par
-défaut au début et à la fin de son test.
+**Les réglages sont conservés au redémarrage**, comme dans la mémoire
+rémanente d'un vrai automate. Chaque fois que l'automate accepte un réglage ou
+revient aux valeurs par défaut, il l'enregistre dans le fichier
+`data/reglages.json`. Au démarrage, il relit ce fichier :
+
+- s'il n'existe pas (premier lancement), l'automate part des valeurs par défaut ;
+- s'il est abîmé ou si ses réglages sont incohérents, l'automate l'ignore,
+  démarre avec les valeurs par défaut et l'indique dans son terminal.
+
+Ce fichier reste sur l'ordinateur : il n'est pas envoyé sur GitHub. Pour
+repartir des valeurs par défaut, cliquer sur **Valeurs par défaut** dans l'IHM,
+ou supprimer le fichier puis relancer l'automate.
+
+`client.py` part des valeurs par défaut pour son test, puis remet à la fin les
+réglages qu'il a trouvés en arrivant : lancer le test ne fait donc pas perdre
+les réglages.
 
 ## Rapport d'alarmes en PDF
 
@@ -345,11 +382,12 @@ redémarrage de l'IHM.
 
 ## Alertes par mail
 
-À chaque **arrêt d'urgence**, l'IHM envoie un mail d'alerte à une liste
-d'adresses : date et heure, origine (depuis l'IHM et par quel utilisateur, ou
-depuis l'extérieur : commande Modbus directe, bouton physique), mode et
-températures. Le mail part dès que l'alarme apparaît, quelle que soit la façon
-dont l'arrêt d'urgence a été déclenché.
+À chaque **arrêt d'urgence** et à chaque **détection incendie**
+(désenfumage), l'IHM envoie un mail d'alerte à une liste d'adresses : date et
+heure, origine (depuis l'IHM et par quel utilisateur, ou depuis l'extérieur :
+commande Modbus directe, bouton physique, détecteur), mode et températures. Le
+mail part dès que l'alarme apparaît, quelle que soit la façon dont elle a été
+déclenchée.
 
 Tout se règle depuis l'IHM, sans aucun fichier à modifier : le bouton
 **Alertes mail**, en haut de la page de supervision, ouvre une fenêtre dédiée.
@@ -402,6 +440,7 @@ le client et l'IHM utilisent tous.
 | Coil | 4 | lecture/écriture | Acquittement : écrire 1, l'automate le remet à 0 |
 | Coil | 5 à 8 | lecture/écriture | Panne moteur simulée de V1 à V4 (tests) |
 | Coil | 9 | lecture/écriture | Retour aux réglages par défaut : écrire 1, l'automate le remet à 0 |
+| Coil | 10 | lecture/écriture | Détection incendie : 1 = désenfumage (V1 à V3 en marche, V4 arrêté) |
 | Holding register | 0 | lecture/écriture | Valeur forcée de T_int |
 | Holding register | 1 | lecture/écriture | Valeur forcée de T_ext |
 | Holding register | 2 à 5 | lecture/écriture | Mode de V1 à V4 : 0 = auto, 1 = marche, 2 = arrêt |
@@ -423,7 +462,8 @@ puisque l'automate vérifie la cohérence de l'ensemble.
 
 Dans les **mots d'alarmes**, chaque bit correspond à une alarme : bit 0 arrêt
 d'urgence, bit 1 température haute, bit 2 défaut capteur T_int, bit 3 défaut
-capteur T_ext, bits 4 à 7 défaut rotation V1 à V4. Par exemple, un mot qui vaut
+capteur T_ext, bits 4 à 7 défaut rotation V1 à V4, bit 8 incendie
+(désenfumage). Par exemple, un mot qui vaut
 `0x21` signale l'arrêt d'urgence et un défaut de rotation sur V2.
 
 ## Structure du projet
@@ -434,6 +474,7 @@ capteur T_ext, bits 4 à 7 défaut rotation V1 à V4. Par exemple, un mot qui va
 │   └── automate.py           # logique, modes, sécurités, alarmes, réglages, simulation
 ├── server.py                 # l'automate : serveur Modbus TCP + cycle de 0,2 s
 ├── client.py                 # test automatique (seuils, conduite, sécurités, réglages)
+├── data/reglages.json        # réglages enregistrés par l'automate (créé au premier réglage)
 ├── TABLE_MODBUS.md           # la table d'échange Modbus, seule
 ├── start.sh                  # lance tout en une commande sous macOS / Linux
 ├── start.bat, start.ps1      # lance tout en une commande sous Windows
@@ -625,7 +666,7 @@ désactivée sur ce système »), alors que `npm.cmd` fonctionne toujours.
 
 La page **http://localhost:1880/ihm/** montre la date et l'heure, les températures en direct, l'état
 des 4 ventilateurs avec leur mode auto / marche / arrêt, le bouton été/hiver,
-l'arrêt d'urgence, les alarmes et le journal, les réglages des seuils, le
+l'arrêt d'urgence, le bouton **INCENDIE** (désenfumage), les alarmes et le journal, les réglages des seuils, le
 forçage des températures et la simulation de pannes. Pour utiliser les
 commandes, cliquer sur **Se connecter** avec un des comptes de la partie
 [Accès opérateur / administrateur](#accès-opérateur--administrateur), par

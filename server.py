@@ -20,6 +20,7 @@ Carte mémoire (CO : Coils, DI : Discrete Inputs, HR : Holding Registers, IR : I
     CO 7   : simulation de panne moteur V3 (tests, 0: normal, 1: en panne)
     CO 8   : simulation de panne moteur V4 (tests, 0: normal, 1: en panne)
     CO 9   : retour aux réglages par défaut (impulsion : le client écrit 1, l'automate remet 0)
+    CO 10  : détection incendie (0: normal, 1: incendie, désenfumage : V1-V3 marche, V4 arrêt)
 
     DI 0   : retour de marche V1, extraction (0: arrêté, 1: en marche)
     DI 1   : retour de marche V2, extraction (0: arrêté, 1: en marche)
@@ -48,7 +49,8 @@ Carte mémoire (CO : Coils, DI : Discrete Inputs, HR : Holding Registers, IR : I
     IR 2   : mot des alarmes actives (bit à 1 = cause présente)
     IR 3   : mot des alarmes mémorisées (bit à 1 = en attente d'acquittement)
              bits des mots d'alarmes : 0 arrêt d'urgence, 1 température intérieure haute,
-             2 défaut capteur T_int, 3 défaut capteur T_ext, 4 à 7 défaut rotation V1 à V4
+             2 défaut capteur T_int, 3 défaut capteur T_ext, 4 à 7 défaut rotation V1 à V4,
+             8 incendie : désenfumage
 
 API pymodbus 3.15 : ModbusDeviceContext / ModbusSequentialDataBlock /
 ModbusServerContext sont dépréciés au profit de SimData / SimDevice, et l'objet
@@ -58,7 +60,10 @@ par StartTcpServer.
 """
 
 import asyncio
+import json
 import time
+from dataclasses import asdict
+from pathlib import Path
 
 from pymodbus.server import ModbusTcpServer
 from pymodbus.simulator import DataType, SimData, SimDevice
@@ -67,6 +72,10 @@ from ventilation_modbus import modbus_map as mm
 from ventilation_modbus.automate import Alarm, Automate, FanMode, Settings
 
 CYCLE_S = 0.2
+
+# Mémoire rémanente : les réglages acceptés sont enregistrés dans ce fichier et
+# relus au démarrage, comme un vrai automate qui garde ses paramètres hors tension.
+SETTINGS_FILE = Path(__file__).resolve().parent / "data" / "reglages.json"
 
 FAN_MODES = {
     mm.FAN_MODE_AUTO: FanMode.AUTO,
@@ -83,6 +92,7 @@ ALARM_BITS = {
     Alarm.FAN_2: mm.ALARM_FAN_2,
     Alarm.FAN_3: mm.ALARM_FAN_3,
     Alarm.FAN_4: mm.ALARM_FAN_4,
+    Alarm.SMOKE_EXTRACTION: mm.ALARM_SMOKE_EXTRACTION,
 }
 
 
@@ -133,6 +143,48 @@ def settings_from_registers(registers: list[int]) -> Settings:
         hysteresis=value(mm.HR_HYSTERESIS),
         t_int_high_alarm=value(mm.HR_T_INT_HIGH_ALARM),
     )
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    """Réglages enregistrés, ou réglages par défaut si le fichier est absent,
+    illisible ou incohérent (l'automate démarre toujours)."""
+    path = path or SETTINGS_FILE
+    if not path.exists():
+        print("Pas de reglages enregistres : reglages par defaut")
+        return Settings()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        settings = Settings(
+            summer_fan_thresholds=tuple(float(v) for v in data["summer_fan_thresholds"]),
+            winter_fan_thresholds=tuple(float(v) for v in data["winter_fan_thresholds"]),
+            winter_intake_threshold=float(data["winter_intake_threshold"]),
+            hysteresis=float(data["hysteresis"]),
+            t_int_high_alarm=float(data["t_int_high_alarm"]),
+        )
+        if len(settings.summer_fan_thresholds) != 3 or len(settings.winter_fan_thresholds) != 3:
+            raise ValueError("il faut 3 seuils par saison")
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"Fichier de reglages illisible ({exc}) : reglages par defaut")
+        return Settings()
+    if errors := settings.errors():
+        print(f"Reglages enregistres incoherents ({', '.join(errors)}) : reglages par defaut")
+        return Settings()
+    print(f"Reglages enregistres recharges : {settings}")
+    return settings
+
+
+def save_settings(settings: Settings, path: Path | None = None) -> None:
+    """Enregistre les réglages. Écriture dans un fichier temporaire puis
+    remplacement, pour ne jamais laisser un fichier à moitié écrit."""
+    path = path or SETTINGS_FILE
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(asdict(settings), indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
+    except OSError as exc:
+        # L'automate continue de tourner avec ses réglages, même sans pouvoir les enregistrer.
+        print(f"Enregistrement des reglages impossible : {exc}")
 
 
 def build_device(automate: Automate) -> SimDevice:
@@ -201,6 +253,10 @@ async def read_commands(server: ModbusTcpServer, automate: Automate) -> None:
         automate.fan_modes[i] = mode
 
     automate.emergency_stop = bool(coils[mm.COIL_EMERGENCY_STOP - mm.COILS_START])
+    fire = bool(coils[mm.COIL_FIRE_DETECTION - mm.COILS_START])
+    if fire != automate.fire_detected:
+        print("INCENDIE detecte : desenfumage" if fire else "Fin de detection incendie")
+    automate.fire_detected = fire
     automate.fan_faults = [
         bool(coils[address - mm.COILS_START])
         for address in (
@@ -221,6 +277,7 @@ async def read_commands(server: ModbusTcpServer, automate: Automate) -> None:
             settings_to_registers(automate.settings),
         )
         await server.async_setValues(mm.DEVICE_ID, mm.FC_COILS, mm.COIL_RESTORE_DEFAULTS, [False])
+        save_settings(automate.settings)
         print("Reglages par defaut retablis")
 
     # Réglages : appliqués seulement s'ils sont cohérents ; sinon on réécrit les
@@ -240,6 +297,7 @@ async def read_commands(server: ModbusTcpServer, automate: Automate) -> None:
             )
         else:
             automate.settings = settings
+            save_settings(settings)
             print(f"Nouveaux reglages : {settings}")
 
     # Acquittement : impulsion, remise à False une fois traitée.
@@ -304,7 +362,7 @@ async def simulation_loop(server: ModbusTcpServer, automate: Automate) -> None:
 
 
 async def main() -> None:
-    automate = Automate()
+    automate = Automate(settings=load_settings())
     server = ModbusTcpServer(build_device(automate), address=("0.0.0.0", mm.PORT))
     # Les registres reflètent l'état initial avant la première connexion client.
     automate.step(0.0)

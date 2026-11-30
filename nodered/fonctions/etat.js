@@ -38,9 +38,12 @@ ihm.state = {
     forced_ext: fromRegister(hr(mm.HR_T_EXT_FORCED)),
     fan_modes: FAN_MODE_REGISTERS.map((a) => FAN_MODE_NAMES[hr(a)] || "auto"),
     emergency_stop: coil(mm.COIL_EMERGENCY_STOP),
+    fire_detected: coil(mm.COIL_FIRE_DETECTION),
     fan_faults: FAN_FAULT_COILS.map((a) => coil(a)),
     // Verrouillages de sécurité, déduits des alarmes mémorisées.
     emergency_lock: Boolean(latched & (1 << mm.ALARM_EMERGENCY_STOP)),
+    // Désenfumage en cours : de la détection incendie jusqu'au réarmement.
+    smoke_extraction: Boolean(latched & (1 << mm.ALARM_SMOKE_EXTRACTION)),
     fan_defects: [mm.ALARM_FAN_1, mm.ALARM_FAN_2, mm.ALARM_FAN_3, mm.ALARM_FAN_4].map((bit) => Boolean(latched & (1 << bit))),
     settings: {
         summer: [mm.HR_SUMMER_THRESHOLD_1, mm.HR_SUMMER_THRESHOLD_2, mm.HR_SUMMER_THRESHOLD_3].map(setting),

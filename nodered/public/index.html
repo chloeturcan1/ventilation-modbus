@@ -74,6 +74,13 @@
   }
   .estop[aria-pressed="true"] { background: var(--err); color: #fff; }
 
+  /* --- Détection incendie (désenfumage) --- */
+  .fire {
+    padding: 8px 16px; border-radius: 10px; border: 2px solid var(--warn); background: var(--panel);
+    color: var(--warn); font: inherit; font-weight: 800; letter-spacing: .03em; cursor: pointer;
+  }
+  .fire[aria-pressed="true"] { background: var(--warn); color: #fff; }
+
   /* --- Bandeau d'alarmes --- */
   .banner {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
@@ -201,6 +208,8 @@
       <button class="winter" data-summer="false" aria-pressed="false" data-need="operator">Hiver</button>
     </div>
     <button class="estop" id="estop" aria-pressed="false">ARRÊT D'URGENCE</button>
+    <button class="fire" id="fire" aria-pressed="false"
+            title="Simule la détection incendie : V1 à V3 extraient la fumée, V4 s'arrête">INCENDIE</button>
     <div class="tools">
       <button class="btn" id="sound-btn" aria-pressed="true">Son : activé</button>
       <button class="btn" id="fullscreen-btn">Plein écran</button>
@@ -665,14 +674,18 @@
     $("delta").textContent = `T_int − T_ext = ${d >= 0 ? "+" : ""}${fmt(d)} °C`;
 
     const emergencyLock = s.emergency_lock;
+    // Désenfumage (sauf si l'arrêt d'urgence l'emporte) : V1 à V3 extraient, V4 est arrêté.
+    const smoke = s.smoke_extraction && !emergencyLock;
     s.fans.forEach((on, i) => {
       const el = fanEls[i];
       const fault = s.fan_defects[i];
       el.classList.toggle("on", on);
       el.classList.toggle("fault", fault);
       el.querySelector(".fan-state").textContent = on
-        ? "MARCHE"
-        : fault ? "DÉFAUT ROTATION" : emergencyLock ? "ARRÊT SÉCURITÉ" : "ARRÊT";
+        ? (smoke ? "DÉSENFUMAGE" : "MARCHE")
+        : fault ? "DÉFAUT ROTATION"
+        : emergencyLock ? "ARRÊT SÉCURITÉ"
+        : smoke ? "ARRÊT DÉSENFUMAGE" : "ARRÊT";
       const mode = s.fan_modes[i];
       el.querySelector(".badge").hidden = mode === "auto";
       el.querySelectorAll(".seg button").forEach((b) =>
@@ -684,6 +697,9 @@
     const estop = $("estop");
     estop.setAttribute("aria-pressed", String(s.emergency_stop));
     estop.textContent = s.emergency_stop ? "AU ENFONCÉ — relâcher" : "ARRÊT D'URGENCE";
+    const fire = $("fire");
+    fire.setAttribute("aria-pressed", String(s.fire_detected));
+    fire.textContent = s.fire_detected ? "INCENDIE DÉTECTÉ — couper" : "INCENDIE";
     renderAlarms(s);
 
     document.querySelectorAll(".mode button").forEach((b) => {
@@ -809,6 +825,11 @@
   $("estop").addEventListener("click", () =>
     post("api/emergency-stop", { pressed: $("estop").getAttribute("aria-pressed") !== "true" })
   );
+  $("fire").addEventListener("click", () => {
+    const detected = $("fire").getAttribute("aria-pressed") !== "true";
+    if (detected && !confirm("Déclencher la détection incendie ? V1 à V3 passent en désenfumage et V4 s'arrête.")) return;
+    post("api/fire", { detected });
+  });
   // Acquitter vaut aussi silence, comme sur un vrai pupitre.
   document.querySelectorAll("[data-ack]").forEach((b) =>
     b.addEventListener("click", () => {

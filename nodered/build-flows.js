@@ -1,8 +1,8 @@
 // Génère flows.json : l'IHM de supervision (public/) servie par Node-RED.
 //
 // Les flux, bloc par bloc :
-//   - onglet « Automate » : lectures Modbus, état, journal des alarmes, mail
-//     d'arrêt d'urgence, surveillance de la liaison ;
+//   - onglet « Automate » : lectures Modbus, état, journal des alarmes, mails
+//     d'arrêt d'urgence et d'incendie, surveillance de la liaison ;
 //   - onglet « Commandes » : une entrée HTTP par commande de la page, puis
 //     l'écriture Modbus ;
 //   - onglet « Pages et accès » : pages, flux temps réel, connexion, rapport
@@ -101,6 +101,7 @@ const CLIENT = add({
         ["/api/force", "Forçage des températures", "cmd-force.js"],
         ["/api/fan-mode", "Mode d'un ventilateur", "cmd-fan-mode.js"],
         ["/api/emergency-stop", "Arrêt d'urgence", "cmd-emergency-stop.js"],
+        ["/api/fire", "Détection incendie (désenfumage)", "cmd-fire.js"],
         ["/api/ack", "Acquittement", "cmd-ack.js"],
         ["/api/fan-fault", "Panne simulée", "cmd-fan-fault.js"],
         ["/api/settings", "Réglages des seuils", "cmd-settings.js"],
