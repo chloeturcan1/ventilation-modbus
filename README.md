@@ -10,6 +10,8 @@
 
 📋 **[Cartographie mémoire Modbus](docs/cartographie-memoire.md)** (adresse, symbole, type, unité, échelle, accès)
 
+📄 **[Fiche technique de l'automate réel : Schneider Modicon M221 (PDF)](docs/fiche-technique-modicon-m221.pdf)**
+
 Simulation d'un **automate programmable (API)** qui pilote la ventilation d'un
 bâtiment, avec une **IHM web** de supervision construite avec **Node-RED**.
 
@@ -488,7 +490,7 @@ capteur T_ext, bits 4 à 7 défaut rotation V1 à V4, bit 8 incendie
 ├── data/reglages.json        # réglages enregistrés par l'automate (créé au premier réglage)
 ├── start.sh                  # lance tout en une commande sous macOS / Linux
 ├── start.bat, start.ps1      # lance tout en une commande sous Windows
-├── docs/                     # cartographie-memoire.md : la cartographie mémoire Modbus
+├── docs/                     # cartographie mémoire Modbus, fiche technique du Modicon M221 (PDF)
 ├── nodered/                  # l'IHM, servie par Node-RED
 │   ├── flows.json            # les flux : Modbus, commandes, pages, accès, journal
 │   ├── fonctions/            # le code des blocs « function » des flux
@@ -851,6 +853,32 @@ mkdir .venv.nosync
 ln -s .venv.nosync .venv
 uv sync
 ```
+
+## Perspectives
+
+Pistes pour faire évoluer le projet :
+
+- **Vitesse variable** : faire tourner les ventilateurs de 0 à 100 % au lieu
+  de marche / arrêt, avec une régulation PID sur T_int. La ventilation serait
+  plus silencieuse et consommerait moins d'énergie.
+- **Compteurs d'heures de marche** de chaque ventilateur, exposés dans de
+  nouveaux input registers, pour planifier la maintenance des moteurs.
+- **Historique long** : enregistrer les températures et les alarmes dans une
+  base de données, pour consulter les jours et les semaines précédents
+  (la courbe de tendance actuelle couvre 10 minutes).
+- **Contre-mesures cyber** : placer l'automate dans une zone réseau séparée
+  (IEC 62443), avec un pare-feu qui n'autorise que l'IHM à écrire, et passer
+  à Modbus/TCP Security (TLS, port 802) pour chiffrer et authentifier les
+  échanges.
+- **Passage à un vrai automate** : remplacer l'automate simulé par un
+  automate industriel, par exemple le **Schneider Modicon M221 TM221CE24R**
+  décrit dans la [fiche technique](docs/fiche-technique-modicon-m221.pdf). Il
+  dispose d'un serveur Modbus TCP, de deux entrées analogiques 0-10 V pour les
+  sondes de température T_int et T_ext, de sorties relais pour commander les
+  contacteurs des ventilateurs, et d'un bloc PID pour la vitesse variable. Les
+  adresses de la [cartographie mémoire](docs/cartographie-memoire.md) étant
+  conservées, l'IHM Node-RED et le script d'audit fonctionneraient sans
+  modification.
 
 ## Réalisation et utilisation de l'IA
 
