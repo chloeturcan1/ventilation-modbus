@@ -41,13 +41,13 @@ flowchart LR
 
     subgraph API["Automate simulé (Python)"]
         direction TB
-        S["server.py<br/>serveur Modbus TCP<br/>cycle de 0,2 s"]
+        S["plc/server.py<br/>serveur Modbus TCP<br/>cycle de 0,2 s"]
         L["automate.py<br/>logique, sécurités,<br/>alarmes, simulation"]
         S <--> L
     end
 
     MAP[("modbus_map.py<br/>table d'échange")]
-    C["Client de test<br/>client.py"]
+    C["Client de test<br/>plc/client.py"]
     MAIL["Messagerie<br/>(SMTP)"]
 
     N -- "HTTP + temps réel (SSE)" --> P
@@ -326,7 +326,7 @@ changement de mode, forçage…) est inscrite dans le journal avec le nom de
 l'utilisateur, ou « non connecté » pour l'arrêt d'urgence.
 
 Comme sur une vraie installation, la protection porte sur l'IHM : le protocole
-Modbus n'a pas d'authentification, et `client.py` parle directement à
+Modbus n'a pas d'authentification, et `plc/client.py` parle directement à
 l'automate.
 
 ## Réglage des seuils
@@ -371,7 +371,7 @@ Ce fichier reste sur l'ordinateur : il n'est pas envoyé sur GitHub. Pour
 repartir des valeurs par défaut, cliquer sur **Valeurs par défaut** dans l'IHM,
 ou supprimer le fichier puis relancer l'automate.
 
-`client.py` part des valeurs par défaut pour son test, puis remet à la fin les
+`plc/client.py` part des valeurs par défaut pour son test, puis remet à la fin les
 réglages qu'il a trouvés en arrivant : lancer le test ne fait donc pas perdre
 les réglages.
 
@@ -432,7 +432,7 @@ du projet. Le mot de passe n'est jamais renvoyé à la page. Les destinataires
 sont en copie cachée, et chacun ne voit pas les adresses des autres. Chaque
 envoi, réussi ou non, est inscrit dans le journal.
 
-À noter : `client.py` déclenche lui aussi des arrêts d'urgence pendant son
+À noter : `plc/client.py` déclenche lui aussi des arrêts d'urgence pendant son
 test. Si l'envoi est configuré, chaque test envoie donc des mails d'alerte.
 
 ## Table d'échange Modbus
@@ -485,8 +485,9 @@ capteur T_ext, bits 4 à 7 défaut rotation V1 à V4, bit 8 incendie
 ├── src/ventilation_modbus/   # le paquet Python de l'automate
 │   ├── modbus_map.py         # table d'échange Modbus (adresses, échelle, plages)
 │   └── automate.py           # logique, modes, sécurités, alarmes, réglages, simulation
-├── server.py                 # l'automate : serveur Modbus TCP + cycle de 0,2 s
-├── client.py                 # test automatique (seuils, conduite, sécurités, réglages)
+├── plc/                      # l'automate
+│   ├── server.py             # serveur Modbus TCP + cycle de 0,2 s
+│   └── client.py             # test automatique (seuils, conduite, sécurités, réglages)
 ├── cli/modbus_audit.py       # script d'audit cyber : identify, read, write, report
 ├── tests/test_plc.py         # tests unitaires (uv run pytest)
 ├── data/reglages.json        # réglages enregistrés par l'automate (créé au premier réglage)
@@ -583,7 +584,7 @@ cd ~/ventilation-modbus && git pull && uv sync && cd nodered && npm install && c
 **3. Lancer l'automate** (onglet à laisser ouvert) :
 
 ```bash
-cd ~/ventilation-modbus && uv run server.py
+cd ~/ventilation-modbus && uv run plc/server.py
 ```
 
 **4. Lancer l'IHM** (nouvel onglet avec **Cmd+T**, à laisser ouvert) :
@@ -597,7 +598,7 @@ Puis ouvrir **http://localhost:1880/ihm/** et recharger la page avec **Cmd+Shift
 **5. Test automatique** (facultatif, nouvel onglet avec **Cmd+T**) :
 
 ```bash
-cd ~/ventilation-modbus && uv run client.py
+cd ~/ventilation-modbus && uv run plc/client.py
 ```
 
 Pour tout arrêter : **Ctrl+C** (la touche Control, pas Cmd) dans chaque onglet.
@@ -650,7 +651,7 @@ cd ~\ventilation-modbus; git pull; uv sync; cd nodered; npm.cmd install; cd ..
 **3. Lancer l'automate** (fenêtre à laisser ouverte) :
 
 ```powershell
-cd ~\ventilation-modbus; uv run server.py
+cd ~\ventilation-modbus; uv run plc/server.py
 ```
 
 Si le pare-feu Windows demande d'autoriser Python, vous pouvez accepter ou
@@ -668,7 +669,7 @@ Puis ouvrir **http://localhost:1880/ihm/** et recharger la page avec **Ctrl+F5**
 **5. Test automatique** (facultatif, nouvelle fenêtre PowerShell) :
 
 ```powershell
-cd ~\ventilation-modbus; uv run client.py
+cd ~\ventilation-modbus; uv run plc/client.py
 ```
 
 Pour tout arrêter : **Ctrl+C** dans chaque fenêtre.
@@ -846,7 +847,7 @@ dans l'[analyse de risques](docs/analyse-risques.md).
 
 #### Projet dans un dossier synchronisé iCloud (macOS)
 
-Si `uv run server.py` affiche `ModuleNotFoundError: No module named
+Si `uv run plc/server.py` affiche `ModuleNotFoundError: No module named
 'ventilation_modbus'` alors que le projet est dans Documents ou Bureau synchronisés
 avec iCloud, c'est qu'iCloud marque comme « cachés » les fichiers `.pth` de
 l'environnement virtuel, que Python 3.13 ignore alors. La solution est de

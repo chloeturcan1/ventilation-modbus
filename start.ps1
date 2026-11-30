@@ -87,7 +87,7 @@ Write-Host "Dependances a jour."
 # Chaque programme dans sa fenetre : "cmd /k" la garde ouverte apres un arret,
 # pour pouvoir lire un eventuel message d'erreur.
 Step "Lancement de l'automate"
-Start-Process cmd -ArgumentList "/k", "title Automate && uv run server.py" -WorkingDirectory $PSScriptRoot
+Start-Process cmd -ArgumentList "/k", "title Automate && uv run plc/server.py" -WorkingDirectory $PSScriptRoot
 Wait-Port $PlcPort "L'automate" 60
 
 Step "Lancement de l'IHM"
@@ -103,5 +103,5 @@ Write-Host "Pour tout arreter : fermez les fenetres Automate et IHM."
 
 if ($Test) {
     Step "Test automatique"
-    uv run client.py
+    uv run plc/client.py
 }

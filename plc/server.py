@@ -75,7 +75,7 @@ CYCLE_S = 0.2
 
 # Mémoire rémanente : les réglages acceptés sont enregistrés dans ce fichier et
 # relus au démarrage, comme un vrai automate qui garde ses paramètres hors tension.
-SETTINGS_FILE = Path(__file__).resolve().parent / "data" / "reglages.json"
+SETTINGS_FILE = Path(__file__).resolve().parent.parent / "data" / "reglages.json"
 
 FAN_MODES = {
     mm.FAN_MODE_AUTO: FanMode.AUTO,
