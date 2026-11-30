@@ -1,5 +1,6 @@
 // Chaque seconde : sans lecture réussie depuis 2 s, l'automate est déclaré
-// injoignable, et les pages affichent la perte de liaison.
+// injoignable, et les pages affichent la perte de liaison. L'état est ensuite
+// transmis au tableau de bord (page « Tendances »).
 const ihm = global.get("ihm");
 if (Date.now() - ihm.lastRead > 2000) {
     if (ihm.state.connected) node.warn("Automate injoignable, nouvelle tentative...");
@@ -9,4 +10,4 @@ if (Date.now() - ihm.lastRead > 2000) {
 } else {
     node.status({ fill: "green", shape: "dot", text: "liaison OK" });
 }
-return null;
+return { payload: ihm.state };

@@ -214,6 +214,7 @@
       <button class="btn" id="sound-btn" aria-pressed="true">Son : activé</button>
       <button class="btn" id="fullscreen-btn">Plein écran</button>
       <button class="btn" id="alerts-btn">Alertes mail</button>
+      <button class="btn" id="trends-btn" title="Jauges, courbe de tendance et voyants du tableau de bord">Tendances</button>
       <button class="btn" id="editor-btn">Éditeur Node-RED</button>
     </div>
     <div class="user">
@@ -873,6 +874,8 @@
 
   // L'éditeur de blocs Node-RED est à la racine du même serveur.
   $("editor-btn").addEventListener("click", () => window.open("/", "nodered-editeur"));
+  // Page « Tendances » du tableau de bord ; « _top » sort du cadre si l'IHM est affichée dans le tableau de bord.
+  $("trends-btn").addEventListener("click", () => window.open("/ihm/dashboard/tendances", "_top"));
 
   // --- Horloge (heure de l'ordinateur qui affiche la page) ---
   const clockTime = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });

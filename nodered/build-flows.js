@@ -148,42 +148,100 @@ const CLIENT = add({
 }
 
 // --- Tableau de bord (Dashboard 2.0) ------------------------------------------
-// Une seule page, qui affiche l'IHM en plein écran : le bouton « Open Dashboard »
-// de l'onglet Dashboard 2.0 (barre latérale de l'éditeur) ouvre ainsi l'IHM.
+// Deux pages, sous http://localhost:1880/ihm/dashboard :
+//   - « IHM » (/ihm/dashboard/ihm) : l'IHM complète en plein écran ; le bouton
+//     « Open Dashboard » de l'onglet Dashboard 2.0 de l'éditeur l'ouvre ;
+//   - « Tendances » (/ihm/dashboard/tendances) : widgets du Dashboard, alimentés
+//     chaque seconde par « Surveillance de la liaison » : jauges T_int et T_ext,
+//     courbe de tendance, voyants (liaison, ventilateurs, alarmes).
 {
-    const z = nodes.find((n) => n.type === "tab" && n.label === "Pages et accès").id;
+    const pagesTab = nodes.find((n) => n.type === "tab" && n.label === "Pages et accès").id;
+    const automateTab = nodes.find((n) => n.type === "tab" && n.label === "Automate").id;
     const base = add({
         type: "ui-base", name: "Ventilation", path: "/dashboard", appIcon: "",
         includeClientData: true, acceptsClientConfig: ["ui-notification", "ui-control"],
         showPathInSidebar: false, headerContent: "page", navigationStyle: "none",
         titleBarStyle: "hidden", showReconnectNotification: true, notificationDisplayTime: 1,
         showDisconnectNotification: true, allowInstall: false });
-    const theme = add({
+    const breakpoints = [{ name: "Default", px: 0, cols: 3 }, { name: "Tablet", px: 576, cols: 6 },
+                         { name: "Small Desktop", px: 768, cols: 9 }, { name: "Desktop", px: 1024, cols: 12 }];
+    const fullScreen = add({
         type: "ui-theme", name: "Plein écran",
         colors: { surface: "#ffffff", primary: "#2563eb", bgPage: "#f3f4f6", groupBg: "#f3f4f6", groupOutline: "#f3f4f6" },
         sizes: { density: "default", pagePadding: "0px", groupGap: "0px", groupBorderRadius: "0px", widgetGap: "0px" } });
-    const page = add({
-        type: "ui-page", name: "IHM", ui: base, path: "/ihm", icon: "fan", layout: "grid", theme,
-        breakpoints: [{ name: "Default", px: 0, cols: 3 }, { name: "Tablet", px: 576, cols: 6 },
-                      { name: "Small Desktop", px: 768, cols: 9 }, { name: "Desktop", px: 1024, cols: 12 }],
-        tabs: [], order: 1, className: "", visible: "true", disabled: "false" });
-    const group = add({
-        type: "ui-group", name: "IHM", page, width: 12, height: 1, order: 1, showTitle: false,
+    const cards = add({
+        type: "ui-theme", name: "Cartes",
+        colors: { surface: "#ffffff", primary: "#2563eb", bgPage: "#f3f4f6", groupBg: "#ffffff", groupOutline: "#d1d5db" },
+        sizes: { density: "default", pagePadding: "12px", groupGap: "12px", groupBorderRadius: "12px", widgetGap: "12px" } });
+    const page = (name, path, icon, theme, order) => add({
+        type: "ui-page", name, ui: base, path, icon, layout: "grid", theme, breakpoints,
+        tabs: [], order, className: "", visible: "true", disabled: "false" });
+    const group = (name, pageId, width, order, showTitle = true) => add({
+        type: "ui-group", name, page: pageId, width, height: 1, order, showTitle,
         className: "", visible: "true", disabled: "false", groupType: "default", tab: "" });
+
+    // Page « IHM » : l'IHM complète dans un cadre.
+    const ihmPage = page("IHM", "/ihm", "fan", fullScreen, 1);
+    const ihmGroup = group("IHM", ihmPage, 12, 1, false);
     add({
-        type: "ui-template", z, group, page: "", ui: "", name: "IHM dans le tableau de bord", order: 1,
+        type: "ui-template", z: pagesTab, group: ihmGroup, page: "", ui: "", name: "IHM dans le tableau de bord", order: 1,
         width: 0, height: 0, head: "",
         format: '<template>\n  <iframe src="/ihm/" title="IHM ventilation"></iframe>\n</template>\n\n' +
             "<style scoped>\niframe { display: block; width: 100%; height: 100vh; border: 0; }\n</style>\n",
         storeOutMessages: true, passthru: false, resendOnRefresh: true, templateScope: "local",
         className: "", x: 640, y, wires: [[]] });
+    // Style limité à la page IHM : le cadre occupe tout l'écran, sans marge ni bordure.
     add({
-        type: "ui-template", z, group: "", page: "", ui: base, name: "Sans marges", order: 0,
+        type: "ui-template", z: pagesTab, group: "", page: ihmPage, ui: "", name: "Sans marges", order: 0,
         width: 0, height: 0, head: "",
         format: ".nrdb-ui-group .v-card-text { padding: 0 !important; }\n" +
             ".nrdb-ui-group > .v-card { border: 0 !important; }\n",
-        storeOutMessages: true, passthru: true, resendOnRefresh: true, templateScope: "site:style",
+        storeOutMessages: true, passthru: true, resendOnRefresh: true, templateScope: "page:style",
         className: "", x: 610, y: y + 50, wires: [[]] });
+
+    // Page « Tendances » : widgets du Dashboard.
+    const trendsPage = page("Tendances", "/tendances", "chart-line", cards, 2);
+    const gaugesGroup = group("Températures", trendsPage, 6, 1);
+    const ledsGroup = group("État de l'installation", trendsPage, 6, 2);
+    const chartGroup = group("Tendance des températures (10 dernières minutes)", trendsPage, 12, 3);
+
+    const gauge = (name, title, min, max, segments, order, gx) => add({
+        type: "ui-gauge", z: automateTab, name, group: gaugesGroup, order, value: "payload", valueType: "msg",
+        width: 3, height: 4, gtype: "gauge-half", gstyle: "needle", title, alwaysShowTitle: true,
+        floatingTitlePosition: "top-left", units: "°C", icon: "", prefix: "", suffix: "",
+        segments, min, max, sizeThickness: 16, sizeGap: 4, sizeKeyThickness: 8,
+        styleRounded: true, styleGlow: false, className: "", x: gx, y: 470, wires: [] });
+    const gaugeInt = gauge("Jauge T_int", "Intérieur (T_int)", 0, 50, [
+        { from: 0, color: "#3b82f6" }, { from: 18, color: "#16a34a" },
+        { from: 30, color: "#f59e0b" }, { from: 35, color: "#dc2626" }], 1, 1000);
+    const gaugeExt = gauge("Jauge T_ext", "Extérieur (T_ext)", -10, 40, [
+        { from: -10, color: "#3b82f6" }, { from: 10, color: "#16a34a" },
+        { from: 30, color: "#f59e0b" }], 2, 1000);
+    nodes.find((n) => n.id === gaugeExt).y = 520;
+
+    const chart = add({
+        type: "ui-chart", z: automateTab, group: chartGroup, name: "Courbe T_int / T_ext", label: "",
+        order: 1, chartType: "line", category: "topic", categoryType: "msg",
+        xAxisLabel: "", xAxisProperty: "", xAxisPropertyType: "timestamp", xAxisType: "time",
+        xAxisFormat: "", xAxisFormatType: "auto", xmin: "", xmax: "",
+        yAxisLabel: "°C", yAxisProperty: "payload", yAxisPropertyType: "msg", ymin: "", ymax: "",
+        bins: 10, action: "append", stackSeries: false, pointShape: "false", pointRadius: 4,
+        showLegend: true, removeOlder: 10, removeOlderUnit: "60", removeOlderPoints: "",
+        colors: ["#dc2626", "#2563eb", "#FF7F0E", "#2CA02C", "#A347E1", "#D62728", "#FF9896", "#9467BD", "#C5B0D5"],
+        textColor: ["#666666"], textColorDefault: true, gridColor: ["#e5e5e5"], gridColorDefault: true,
+        width: 12, height: 6, className: "", interpolation: "linear", x: 1010, y: 570, wires: [[]] });
+
+    const leds = add({
+        type: "ui-template", z: automateTab, group: ledsGroup, page: "", ui: "", name: "Voyants", order: 1,
+        width: 6, height: 4, head: "", format: code("voyants.vue"),
+        storeOutMessages: true, passthru: false, resendOnRefresh: true, templateScope: "local",
+        className: "", x: 990, y: 620, wires: [[]] });
+
+    const toDashboard = fn(automateTab, "Vers le tableau de bord", "tableau-de-bord.js", 4, 740, 400,
+        [[gaugeInt], [gaugeExt], [chart], [leds]]);
+    const watchdog = nodes.find((n) => n.name === "Surveillance de la liaison");
+    watchdog.outputs = 1;
+    watchdog.wires = [[toDashboard]];
 }
 
 fs.writeFileSync(path.join(__dirname, "flows.json"), JSON.stringify(nodes, null, 4) + "\n");
