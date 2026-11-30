@@ -12,6 +12,8 @@
 
 📄 **[Fiche technique de l'automate réel : Schneider Modicon M221 (PDF)](docs/fiche-technique-modicon-m221.pdf)**
 
+🛡️ **[Analyse de risques et contre-mesures](docs/analyse-risques.md)** (scénarios d'attaque, capture Wireshark)
+
 Simulation d'un **automate programmable (API)** qui pilote la ventilation d'un
 bâtiment, avec une **IHM web** de supervision construite avec **Node-RED**.
 
@@ -490,7 +492,7 @@ capteur T_ext, bits 4 à 7 défaut rotation V1 à V4, bit 8 incendie
 ├── data/reglages.json        # réglages enregistrés par l'automate (créé au premier réglage)
 ├── start.sh                  # lance tout en une commande sous macOS / Linux
 ├── start.bat, start.ps1      # lance tout en une commande sous Windows
-├── docs/                     # cartographie mémoire Modbus, fiche technique du Modicon M221 (PDF)
+├── docs/                     # cartographie mémoire, analyse de risques, fiche technique du M221 (PDF)
 ├── nodered/                  # l'IHM, servie par Node-RED
 │   ├── flows.json            # les flux : Modbus, commandes, pages, accès, journal
 │   ├── fonctions/            # le code des blocs « function » des flux
@@ -815,6 +817,9 @@ les options. Exemples d'écritures pour la démonstration :
 - chaque action est journalisée, avec la date et l'heure, dans
   `audit/modbus_audit.log`. Ce dossier reste sur l'ordinateur et n'est pas
   envoyé sur GitHub.
+
+Les scénarios d'attaque, leur gravité et les contre-mesures sont détaillés
+dans l'[analyse de risques](docs/analyse-risques.md).
 
 > **Cadre éthique et légal** : accéder ou se maintenir sans autorisation dans
 > un système informatique, ou en fausser le fonctionnement, est un délit en
