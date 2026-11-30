@@ -1,4 +1,12 @@
-# Ventilation Modbus
+# Projet ventilation python
+
+| | |
+|---|---|
+| **Autrice** | Chloé Turcan |
+| **Formation** | BUT GEII 3e année |
+| **Module** | Python et cybersécurité pour l'industrie (enseignant : Philippe Mondou) |
+| **Année** | 2026-2027 |
+| **Utilisation de l'IA** | Claude (Anthropic), abonnement Claude Pro : voir [Réalisation et utilisation de l'IA](#réalisation-et-utilisation-de-lia) |
 
 📋 **[Table d'échange Modbus](TABLE_MODBUS.md)**
 
@@ -806,7 +814,31 @@ ln -s .venv.nosync .venv
 uv sync
 ```
 
-## Réalisation
+## Réalisation et utilisation de l'IA
+
+### Outil utilisé
+
+| | |
+|---|---|
+| **IA** | Claude, l'assistant d'intelligence artificielle d'Anthropic, utilisé dans Claude Code (VS Code) |
+| **Modèle** | Claude Opus 5.5 pour les étapes de novembre 2026 |
+| **Contrat / abonnement** | Claude Pro |
+| **Période d'utilisation** | du 01/10/2026 au 30/11/2026 |
+| **Traçabilité** | ce tableau ; historique des commits et Pull Request n° 1 (marquée « Generated with Claude Code ») |
+
+### Utilisation étape par étape
+
+| Étape | Mon travail | Aide de Claude |
+|---|---|---|
+| Sujet et cahier des charges | Choix du procédé et des règles de fonctionnement | Structure du projet |
+| Automate et carte mémoire | Choix des fonctions, essais sur mon poste | Écriture du code Python et de la carte mémoire |
+| IHM Node-RED | Choix des fonctions, vérifications dans Node-RED | Écriture des flux et des pages |
+| Script d'audit cyber | Consignes du guide, essais des commandes | Écriture du script et des garde-fous |
+| Installation, Git, documentation | Installation, lancement, dépôt GitHub, relecture | Commandes, commits, rédaction du README |
+
+Tout ce qui a été produit avec l'aide de l'IA a été relu, lancé et testé sur
+mon poste (automate, IHM Node-RED, test automatique et script d'audit) avant
+d'être intégré au dépôt.
 
 Ce projet a été réalisé avec l'aide de Claude, l'assistant d'intelligence
 artificielle d'Anthropic, pour l'écriture du code et de la documentation.
