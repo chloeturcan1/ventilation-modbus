@@ -484,6 +484,7 @@ capteur T_ext, bits 4 à 7 défaut rotation V1 à V4, bit 8 incendie
 ├── server.py                 # l'automate : serveur Modbus TCP + cycle de 0,2 s
 ├── client.py                 # test automatique (seuils, conduite, sécurités, réglages)
 ├── cli/modbus_audit.py       # script d'audit cyber : identify, read, write, report
+├── tests/test_plc.py         # tests unitaires (uv run pytest)
 ├── data/reglages.json        # réglages enregistrés par l'automate (créé au premier réglage)
 ├── start.sh                  # lance tout en une commande sous macOS / Linux
 ├── start.bat, start.ps1      # lance tout en une commande sous Windows
@@ -757,6 +758,28 @@ réglage incohérent refusé par l'automate, retour aux réglages par défaut. �
 toutes les lignes affichent `OK` et que la dernière indique
 `Scenario termine : 0 ecart(s).` Si la page web est ouverte en même temps, on
 voit les ventilateurs réagir en direct.
+
+### Les tests unitaires et la qualité du code
+
+Les **tests unitaires** ([`tests/test_plc.py`](tests/test_plc.py)) vérifient la
+logique de l'automate **sans réseau ni automate lancé** :
+
+- seuils été et hiver, hystérésis, conditions de V4 ;
+- mode manuel, arrêt d'urgence et réarmement, défaut de rotation ;
+- mode dégradé des capteurs, alarme haute, désenfumage ;
+- réglages incohérents refusés, réglages conservés au redémarrage ;
+- conversion des températures en registres, adresses Modbus sans doublon ;
+- garde-fous du script d'audit (liste blanche, valeurs écrites).
+
+Avant chaque envoi sur GitHub, comme le demande le guide du module :
+
+```bash
+uv run ruff format .   # met le code en forme
+uv run ruff check .    # analyse le code
+uv run pytest          # lance les tests unitaires
+```
+
+Ruff et pytest sont installés par `uv sync` (dépendances de développement).
 
 ### Le script d'audit cyber
 
