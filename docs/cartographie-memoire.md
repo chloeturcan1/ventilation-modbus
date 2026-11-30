@@ -2,7 +2,7 @@
 
 Carte de toutes les adresses Modbus de l'automate simulé : adresse, symbole,
 type, unité, échelle et accès. La même carte figure, en version courte, en tête
-de [`server.py`](../server.py) et dans la section « Table d'échange Modbus » du
+de [`server.py`](../plc/server.py) et dans la section « Table d'échange Modbus » du
 [README](../README.md#table-déchange-modbus).
 
 | Liaison | Valeur |

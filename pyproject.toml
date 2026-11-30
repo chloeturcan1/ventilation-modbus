@@ -22,4 +22,4 @@ module-name = "ventilation_modbus"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".", "cli"]  # server.py à la racine, modbus_audit.py dans cli/
+pythonpath = ["plc", "cli"]  # server.py dans plc/, modbus_audit.py dans cli/

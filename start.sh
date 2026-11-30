@@ -78,7 +78,7 @@ cleanup() {
 trap cleanup INT TERM EXIT
 
 step "Lancement de l'automate"
-PYTHONUNBUFFERED=1 uv run server.py 2>&1 | prefix "[automate]" &
+PYTHONUNBUFFERED=1 uv run plc/server.py 2>&1 | prefix "[automate]" &
 wait_port "$PLC_PORT" "L'automate" 20
 
 step "Lancement de l'IHM"
@@ -98,7 +98,7 @@ echo "Ctrl+C pour tout arrêter."
 
 if $RUN_TEST; then
   step "Test automatique"
-  PYTHONUNBUFFERED=1 uv run client.py 2>&1 | prefix "[test]    " || true
+  PYTHONUNBUFFERED=1 uv run plc/client.py 2>&1 | prefix "[test]    " || true
 fi
 
 wait

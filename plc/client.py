@@ -19,8 +19,8 @@ import time
 from datetime import datetime
 
 from pymodbus.client import ModbusTcpClient
-
 from server import settings_from_registers, settings_to_registers
+
 from ventilation_modbus import modbus_map as mm
 from ventilation_modbus.automate import Settings
 

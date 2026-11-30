@@ -10,8 +10,8 @@ from dataclasses import asdict
 
 import modbus_audit
 import pytest
-
 import server
+
 from ventilation_modbus import modbus_map as mm
 from ventilation_modbus.automate import Alarm, Automate, FanMode, Settings
 
