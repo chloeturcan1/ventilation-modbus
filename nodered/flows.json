@@ -232,8 +232,8 @@
         "type": "function",
         "z": "f0a1000000000101",
         "name": "Surveillance de la liaison",
-        "func": "// Chaque seconde : sans lecture réussie depuis 2 s, l'automate est déclaré\n// injoignable, et les pages affichent la perte de liaison.\nconst ihm = global.get(\"ihm\");\nif (Date.now() - ihm.lastRead > 2000) {\n    if (ihm.state.connected) node.warn(\"Automate injoignable, nouvelle tentative...\");\n    ihm.state = { connected: false, error: \"automate injoignable\" };\n    ihm.broadcast();\n    node.status({ fill: \"red\", shape: \"ring\", text: \"automate injoignable\" });\n} else {\n    node.status({ fill: \"green\", shape: \"dot\", text: \"liaison OK\" });\n}\nreturn null;",
-        "outputs": 0,
+        "func": "// Chaque seconde : sans lecture réussie depuis 2 s, l'automate est déclaré\n// injoignable, et les pages affichent la perte de liaison. L'état est ensuite\n// transmis au tableau de bord (page « Tendances »).\nconst ihm = global.get(\"ihm\");\nif (Date.now() - ihm.lastRead > 2000) {\n    if (ihm.state.connected) node.warn(\"Automate injoignable, nouvelle tentative...\");\n    ihm.state = { connected: false, error: \"automate injoignable\" };\n    ihm.broadcast();\n    node.status({ fill: \"red\", shape: \"ring\", text: \"automate injoignable\" });\n} else {\n    node.status({ fill: \"green\", shape: \"dot\", text: \"liaison OK\" });\n}\nreturn { payload: ihm.state };",
+        "outputs": 1,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
@@ -241,7 +241,11 @@
         "libs": [],
         "x": 460,
         "y": 400,
-        "wires": []
+        "wires": [
+            [
+                "f0a1000000000149"
+            ]
+        ]
     },
     {
         "id": "f0a100000000010b",
@@ -1135,6 +1139,25 @@
     },
     {
         "id": "f0a100000000013c",
+        "type": "ui-theme",
+        "name": "Cartes",
+        "colors": {
+            "surface": "#ffffff",
+            "primary": "#2563eb",
+            "bgPage": "#f3f4f6",
+            "groupBg": "#ffffff",
+            "groupOutline": "#d1d5db"
+        },
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "12px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "f0a100000000013d",
         "type": "ui-page",
         "name": "IHM",
         "ui": "f0a100000000013a",
@@ -1171,10 +1194,10 @@
         "disabled": "false"
     },
     {
-        "id": "f0a100000000013d",
+        "id": "f0a100000000013e",
         "type": "ui-group",
         "name": "IHM",
-        "page": "f0a100000000013c",
+        "page": "f0a100000000013d",
         "width": 12,
         "height": 1,
         "order": 1,
@@ -1186,10 +1209,10 @@
         "tab": ""
     },
     {
-        "id": "f0a100000000013e",
+        "id": "f0a100000000013f",
         "type": "ui-template",
         "z": "f0a1000000000123",
-        "group": "f0a100000000013d",
+        "group": "f0a100000000013e",
         "page": "",
         "ui": "",
         "name": "IHM dans le tableau de bord",
@@ -1210,12 +1233,12 @@
         ]
     },
     {
-        "id": "f0a100000000013f",
+        "id": "f0a1000000000140",
         "type": "ui-template",
         "z": "f0a1000000000123",
         "group": "",
-        "page": "",
-        "ui": "f0a100000000013a",
+        "page": "f0a100000000013d",
+        "ui": "",
         "name": "Sans marges",
         "order": 0,
         "width": 0,
@@ -1225,12 +1248,305 @@
         "storeOutMessages": true,
         "passthru": true,
         "resendOnRefresh": true,
-        "templateScope": "site:style",
+        "templateScope": "page:style",
         "className": "",
         "x": 610,
         "y": 810,
         "wires": [
             []
+        ]
+    },
+    {
+        "id": "f0a1000000000141",
+        "type": "ui-page",
+        "name": "Tendances",
+        "ui": "f0a100000000013a",
+        "path": "/tendances",
+        "icon": "chart-line",
+        "layout": "grid",
+        "theme": "f0a100000000013c",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": 0,
+                "cols": 3
+            },
+            {
+                "name": "Tablet",
+                "px": 576,
+                "cols": 6
+            },
+            {
+                "name": "Small Desktop",
+                "px": 768,
+                "cols": 9
+            },
+            {
+                "name": "Desktop",
+                "px": 1024,
+                "cols": 12
+            }
+        ],
+        "tabs": [],
+        "order": 2,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "f0a1000000000142",
+        "type": "ui-group",
+        "name": "Températures",
+        "page": "f0a1000000000141",
+        "width": 6,
+        "height": 1,
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "tab": ""
+    },
+    {
+        "id": "f0a1000000000143",
+        "type": "ui-group",
+        "name": "État de l'installation",
+        "page": "f0a1000000000141",
+        "width": 6,
+        "height": 1,
+        "order": 2,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "tab": ""
+    },
+    {
+        "id": "f0a1000000000144",
+        "type": "ui-group",
+        "name": "Tendance des températures (10 dernières minutes)",
+        "page": "f0a1000000000141",
+        "width": 12,
+        "height": 1,
+        "order": 3,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "tab": ""
+    },
+    {
+        "id": "f0a1000000000145",
+        "type": "ui-gauge",
+        "z": "f0a1000000000101",
+        "name": "Jauge T_int",
+        "group": "f0a1000000000142",
+        "order": 1,
+        "value": "payload",
+        "valueType": "msg",
+        "width": 3,
+        "height": 4,
+        "gtype": "gauge-half",
+        "gstyle": "needle",
+        "title": "Intérieur (T_int)",
+        "alwaysShowTitle": true,
+        "floatingTitlePosition": "top-left",
+        "units": "°C",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": 0,
+                "color": "#3b82f6"
+            },
+            {
+                "from": 18,
+                "color": "#16a34a"
+            },
+            {
+                "from": 30,
+                "color": "#f59e0b"
+            },
+            {
+                "from": 35,
+                "color": "#dc2626"
+            }
+        ],
+        "min": 0,
+        "max": 50,
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 1000,
+        "y": 470,
+        "wires": []
+    },
+    {
+        "id": "f0a1000000000146",
+        "type": "ui-gauge",
+        "z": "f0a1000000000101",
+        "name": "Jauge T_ext",
+        "group": "f0a1000000000142",
+        "order": 2,
+        "value": "payload",
+        "valueType": "msg",
+        "width": 3,
+        "height": 4,
+        "gtype": "gauge-half",
+        "gstyle": "needle",
+        "title": "Extérieur (T_ext)",
+        "alwaysShowTitle": true,
+        "floatingTitlePosition": "top-left",
+        "units": "°C",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": -10,
+                "color": "#3b82f6"
+            },
+            {
+                "from": 10,
+                "color": "#16a34a"
+            },
+            {
+                "from": 30,
+                "color": "#f59e0b"
+            }
+        ],
+        "min": -10,
+        "max": 40,
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 1000,
+        "y": 520,
+        "wires": []
+    },
+    {
+        "id": "f0a1000000000147",
+        "type": "ui-chart",
+        "z": "f0a1000000000101",
+        "group": "f0a1000000000144",
+        "name": "Courbe T_int / T_ext",
+        "label": "",
+        "order": 1,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "°C",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "false",
+        "pointRadius": 4,
+        "showLegend": true,
+        "removeOlder": 10,
+        "removeOlderUnit": "60",
+        "removeOlderPoints": "",
+        "colors": [
+            "#dc2626",
+            "#2563eb",
+            "#FF7F0E",
+            "#2CA02C",
+            "#A347E1",
+            "#D62728",
+            "#FF9896",
+            "#9467BD",
+            "#C5B0D5"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 12,
+        "height": 6,
+        "className": "",
+        "interpolation": "linear",
+        "x": 1010,
+        "y": 570,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "f0a1000000000148",
+        "type": "ui-template",
+        "z": "f0a1000000000101",
+        "group": "f0a1000000000143",
+        "page": "",
+        "ui": "",
+        "name": "Voyants",
+        "order": 1,
+        "width": 6,
+        "height": 4,
+        "head": "",
+        "format": "<!-- Voyants de la page « Tendances » : liaison, mode, ventilateurs, alarmes.\n     msg.payload est l'état de l'automate envoyé par « Vers le tableau de bord ». -->\n<template>\n  <div class=\"voyants\">\n    <div class=\"ligne\">\n      <span :class=\"['led', s.connected ? 'vert' : 'rouge']\"></span>\n      <strong>Liaison automate :</strong>\n      {{ s.connected ? \"OK\" : \"PERDUE - automate injoignable\" }}\n    </div>\n\n    <template v-if=\"s.connected\">\n      <div class=\"ligne\">\n        <span class=\"led bleu\"></span>\n        <strong>Mode :</strong> {{ s.summer ? \"été\" : \"hiver\" }}\n        <span v-if=\"s.smoke_extraction\" class=\"tag orange\">DÉSENFUMAGE</span>\n        <span v-if=\"s.emergency_lock\" class=\"tag rouge\">ARRÊT D'URGENCE</span>\n      </div>\n\n      <div class=\"titre\">Ventilateurs</div>\n      <div class=\"grille\">\n        <div v-for=\"(on, i) in s.fans\" :key=\"'v' + i\" class=\"ligne\">\n          <span :class=\"['led', s.fan_defects[i] ? 'rouge' : on ? 'vert' : 'gris']\"></span>\n          V{{ i + 1 }} {{ i === 3 ? \"(insufflation)\" : \"(extraction)\" }} :\n          {{ s.fan_defects[i] ? \"DÉFAUT\" : on ? \"marche\" : \"arrêt\" }}\n        </div>\n      </div>\n\n      <div class=\"titre\">Alarmes</div>\n      <div class=\"grille\">\n        <div v-for=\"a in s.alarms\" :key=\"a.label\" class=\"ligne\">\n          <span :class=\"['led', a.active ? 'rouge' : a.latched ? 'orange' : 'gris']\"></span>\n          {{ a.label }}\n        </div>\n      </div>\n    </template>\n\n    <div class=\"liens\">\n      <a href=\"/ihm/dashboard/ihm\">← IHM complète</a>\n      <a href=\"/\" target=\"nodered-editeur\">Éditeur Node-RED</a>\n    </div>\n  </div>\n</template>\n\n<script>\nexport default {\n  computed: {\n    // Tant que rien n'est reçu, on affiche « liaison perdue ».\n    s() {\n      return (this.msg && this.msg.payload) || { connected: false };\n    },\n  },\n};\n</script>\n\n<style scoped>\n.voyants { font-size: 14px; line-height: 1.5; }\n.ligne { display: flex; align-items: center; gap: 8px; padding: 2px 0; }\n.titre { margin-top: 10px; font-weight: 700; }\n.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 12px; }\n.led { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1px solid rgba(0, 0, 0, 0.15); }\n.vert { background: #16a34a; }\n.rouge { background: #dc2626; }\n.orange { background: #f59e0b; }\n.bleu { background: #2563eb; }\n.gris { background: #d1d5db; }\n.tag { color: #fff; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 6px; }\n.liens { margin-top: 12px; display: flex; gap: 16px; }\n</style>",
+        "storeOutMessages": true,
+        "passthru": false,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 990,
+        "y": 620,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "f0a1000000000149",
+        "type": "function",
+        "z": "f0a1000000000101",
+        "name": "Vers le tableau de bord",
+        "func": "// Prépare les widgets de la page « Tendances » du tableau de bord (Dashboard 2.0).\n// Reçoit l'état de l'automate chaque seconde, depuis « Surveillance de la liaison ».\n// Sorties : 1 jauge T_int, 2 jauge T_ext, 3 courbe de tendance, 4 voyants.\nconst s = msg.payload;\nconst leds = { payload: s };\nif (!s.connected) {\n    // Liaison perdue : jauges et courbe gardent leur dernière valeur, les voyants le signalent.\n    node.status({ fill: \"red\", shape: \"ring\", text: \"automate injoignable\" });\n    return [null, null, null, leds];\n}\nconst chart = [\n    { topic: \"T_int (°C)\", payload: s.t_int },\n    { topic: \"T_ext (°C)\", payload: s.t_ext },\n];\nnode.status({ fill: \"green\", shape: \"dot\", text: `T_int ${s.t_int.toFixed(1)} °C` });\nreturn [{ payload: s.t_int }, { payload: s.t_ext }, chart, leds];",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 740,
+        "y": 400,
+        "wires": [
+            [
+                "f0a1000000000145"
+            ],
+            [
+                "f0a1000000000146"
+            ],
+            [
+                "f0a1000000000147"
+            ],
+            [
+                "f0a1000000000148"
+            ]
         ]
     }
 ]

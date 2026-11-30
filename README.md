@@ -697,6 +697,20 @@ soit actif.
 sur un poste de supervision. **Échap** ou **Quitter le plein écran** pour en
 sortir.
 
+**Tendances (tableau de bord)** : le bouton **Tendances** ouvre la page
+**http://localhost:1880/ihm/dashboard/tendances**, construite avec les widgets
+du Dashboard 2.0 de Node-RED :
+
+- deux **jauges** : T_int (de 0 à 50 °C) et T_ext (de −10 à 40 °C) ;
+- une **courbe de tendance** de T_int et T_ext sur les 10 dernières minutes ;
+- des **voyants** : liaison avec l'automate, mode été / hiver, désenfumage,
+  arrêt d'urgence, marche ou défaut de chaque ventilateur, état de chaque
+  alarme (rouge : active, orange : à acquitter).
+
+La page est mise à jour chaque seconde par le bloc « Surveillance de la
+liaison » : si l'automate ne répond plus, le voyant **Liaison automate** passe
+au rouge. Le lien **← IHM complète** ramène à l'IHM.
+
 ### L'éditeur de blocs Node-RED
 
 L'IHM est construite avec **Node-RED** : au lieu d'un serveur écrit à la main,
