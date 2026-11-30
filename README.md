@@ -832,9 +832,9 @@ uv sync
 |---|---|---|
 | Sujet et cahier des charges | Choix du procédé et des règles de fonctionnement | Structure du projet |
 | Automate et carte mémoire | Choix des fonctions, essais sur mon poste | Écriture du code Python et de la carte mémoire |
-| IHM Node-RED | Choix des fonctions, vérifications dans Node-RED | Écriture des flux et des pages |
+| IHM Node-RED | Choix des fonctions, vérifications dans Node-RED | Relecture et vérification |
 | Script d'audit cyber | Consignes du guide, essais des commandes | Écriture du script et des garde-fous |
-| Installation, Git, documentation | Installation, lancement, dépôt GitHub, relecture | Commandes, commits, rédaction du README |
+| Installation, Git, documentation | Installation, lancement, dépôt GitHub, relecture | Rédaction du README |
 
 Tout ce qui a été produit avec l'aide de l'IA a été relu, lancé et testé sur
 mon poste (automate, IHM Node-RED, test automatique et script d'audit) avant
