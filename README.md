@@ -880,6 +880,12 @@ Pistes pour faire évoluer le projet :
   conservées, l'IHM Node-RED et le script d'audit fonctionneraient sans
   modification.
 
+## Licence
+
+Ce projet est distribué sous licence **MIT** : voir le fichier
+[LICENSE](LICENSE). Il peut être réutilisé et modifié librement, à condition
+de conserver la mention de l'autrice et de la licence.
+
 ## Réalisation et utilisation de l'IA
 
 ### Outil utilisé
