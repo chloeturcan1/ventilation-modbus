@@ -14,3 +14,6 @@ nodered/lib/
 
 # Reglages enregistres par l automate (memoire remanente), propres a chaque poste
 data/
+
+# Journal et rapports du script d audit (cli/modbus_audit.py), propres a chaque poste
+audit/
