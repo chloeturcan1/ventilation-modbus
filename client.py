@@ -69,8 +69,18 @@ AU, HIGH, SENSOR_INT, SENSOR_EXT, FIRE = (
     mm.ALARM_SENSOR_T_EXT,
     mm.ALARM_SMOKE_EXTRACTION,
 )
-FAN_MODE_REGISTERS = (mm.HR_FAN_MODE_1, mm.HR_FAN_MODE_2, mm.HR_FAN_MODE_3, mm.HR_FAN_MODE_4)
-FAN_FAULT_COILS = (mm.COIL_FAN_FAULT_1, mm.COIL_FAN_FAULT_2, mm.COIL_FAN_FAULT_3, mm.COIL_FAN_FAULT_4)
+FAN_MODE_REGISTERS = (
+    mm.HR_FAN_MODE_1,
+    mm.HR_FAN_MODE_2,
+    mm.HR_FAN_MODE_3,
+    mm.HR_FAN_MODE_4,
+)
+FAN_FAULT_COILS = (
+    mm.COIL_FAN_FAULT_1,
+    mm.COIL_FAN_FAULT_2,
+    mm.COIL_FAN_FAULT_3,
+    mm.COIL_FAN_FAULT_4,
+)
 
 # (actions, attente, ventilateurs attendus, mot d'alarmes actives, mot d'alarmes
 # mémorisées, commentaire). Actions : ("mode", n° ventilateur, mode),
@@ -78,71 +88,150 @@ FAN_FAULT_COILS = (mm.COIL_FAN_FAULT_1, mm.COIL_FAN_FAULT_2, mm.COIL_FAN_FAULT_3
 # ("temp", T_int, T_ext).
 SAFETY_SCENARIO = [
     ([("temp", 24.0, 20.0)], SETTLE_S, (1, 1, 0, 1), 0, 0, "ete 24 C, tout en AUTO"),
-    ([("mode", 3, mm.FAN_MODE_MANUAL_ON)], SETTLE_S, (1, 1, 1, 1), 0, 0, "V3 MANU marche"),
-    ([("mode", 1, mm.FAN_MODE_MANUAL_OFF)], SETTLE_S, (0, 1, 1, 1), 0, 0, "V1 MANU arret"),
+    (
+        [("mode", 3, mm.FAN_MODE_MANUAL_ON)],
+        SETTLE_S,
+        (1, 1, 1, 1),
+        0,
+        0,
+        "V3 MANU marche",
+    ),
+    (
+        [("mode", 1, mm.FAN_MODE_MANUAL_OFF)],
+        SETTLE_S,
+        (0, 1, 1, 1),
+        0,
+        0,
+        "V1 MANU arret",
+    ),
     (
         [("mode", 1, mm.FAN_MODE_AUTO), ("mode", 3, mm.FAN_MODE_AUTO)],
-        SETTLE_S, (1, 1, 0, 1), 0, 0, "retour AUTO",
+        SETTLE_S,
+        (1, 1, 0, 1),
+        0,
+        0,
+        "retour AUTO",
     ),
-    ([("au", True)], SETTLE_S, (0, 0, 0, 0), alarms(AU), alarms(AU), "AU enfonce : tout arrete"),
+    (
+        [("au", True)],
+        SETTLE_S,
+        (0, 0, 0, 0),
+        alarms(AU),
+        alarms(AU),
+        "AU enfonce : tout arrete",
+    ),
     (
         [("mode", 1, mm.FAN_MODE_MANUAL_ON)],
-        SETTLE_S, (0, 0, 0, 0), alarms(AU), alarms(AU), "AU prioritaire sur V1 MANU marche",
+        SETTLE_S,
+        (0, 0, 0, 0),
+        alarms(AU),
+        alarms(AU),
+        "AU prioritaire sur V1 MANU marche",
     ),
-    ([("au", False)], SETTLE_S, (0, 0, 0, 0), 0, alarms(AU), "AU relache : pas de redemarrage"),
+    (
+        [("au", False)],
+        SETTLE_S,
+        (0, 0, 0, 0),
+        0,
+        alarms(AU),
+        "AU relache : pas de redemarrage",
+    ),
     (
         [("ack",), ("mode", 1, mm.FAN_MODE_AUTO)],
-        SETTLE_S, (1, 1, 0, 1), 0, 0, "acquittement : redemarrage",
+        SETTLE_S,
+        (1, 1, 0, 1),
+        0,
+        0,
+        "acquittement : redemarrage",
     ),
     (
         [("mode", 1, mm.FAN_MODE_MANUAL_OFF), ("feu", True)],
-        SETTLE_S, (1, 1, 1, 0), alarms(FIRE), alarms(FIRE),
+        SETTLE_S,
+        (1, 1, 1, 0),
+        alarms(FIRE),
+        alarms(FIRE),
         "incendie : desenfumage V1-V3, V4 arrete, V1 MANU arret ignore",
     ),
     (
         [("au", True)],
-        SETTLE_S, (0, 0, 0, 0), alarms(AU, FIRE), alarms(AU, FIRE), "AU prioritaire sur desenfumage",
+        SETTLE_S,
+        (0, 0, 0, 0),
+        alarms(AU, FIRE),
+        alarms(AU, FIRE),
+        "AU prioritaire sur desenfumage",
     ),
     (
         [("au", False), ("ack",)],
-        SETTLE_S, (1, 1, 1, 0), alarms(FIRE), alarms(FIRE),
+        SETTLE_S,
+        (1, 1, 1, 0),
+        alarms(FIRE),
+        alarms(FIRE),
         "AU relache et acquitte : desenfumage reprend",
     ),
     (
         [("feu", False)],
-        SETTLE_S, (1, 1, 1, 0), 0, alarms(FIRE), "fin de detection : desenfumage maintenu",
+        SETTLE_S,
+        (1, 1, 1, 0),
+        0,
+        alarms(FIRE),
+        "fin de detection : desenfumage maintenu",
     ),
     (
         [("ack",), ("mode", 1, mm.FAN_MODE_AUTO)],
-        SETTLE_S, (1, 1, 0, 1), 0, 0, "acquittement : fin du desenfumage",
+        SETTLE_S,
+        (1, 1, 0, 1),
+        0,
+        0,
+        "acquittement : fin du desenfumage",
     ),
     (
         [("panne", 2, True)],
-        FAN_FAULT_WAIT_S, (1, 0, 0, 1), 0, alarms(mm.ALARM_FAN_2), "panne V2 : defaut rotation",
+        FAN_FAULT_WAIT_S,
+        (1, 0, 0, 1),
+        0,
+        alarms(mm.ALARM_FAN_2),
+        "panne V2 : defaut rotation",
     ),
     (
         [("panne", 2, False)],
-        SETTLE_S, (1, 0, 0, 1), 0, alarms(mm.ALARM_FAN_2), "V2 repare : reste verrouille",
+        SETTLE_S,
+        (1, 0, 0, 1),
+        0,
+        alarms(mm.ALARM_FAN_2),
+        "V2 repare : reste verrouille",
     ),
     ([("ack",)], SETTLE_S, (1, 1, 0, 1), 0, 0, "acquittement : V2 redemarre"),
     (
         [("temp", 90.0, 20.0)],
-        SETTLE_S, (1, 0, 0, 0), alarms(SENSOR_INT), alarms(SENSOR_INT),
+        SETTLE_S,
+        (1, 0, 0, 0),
+        alarms(SENSOR_INT),
+        alarms(SENSOR_INT),
         "T_int hors plage : mode degrade, V1 seul",
     ),
     (
         [("temp", 24.0, -60.0)],
-        SETTLE_S, (1, 1, 0, 0), alarms(SENSOR_EXT), alarms(SENSOR_INT, SENSOR_EXT),
+        SETTLE_S,
+        (1, 1, 0, 0),
+        alarms(SENSOR_EXT),
+        alarms(SENSOR_INT, SENSOR_EXT),
         "T_ext hors plage : arret V4",
     ),
     (
         [("temp", 36.0, 20.0)],
-        SETTLE_S, (1, 1, 1, 1), alarms(HIGH), alarms(SENSOR_INT, SENSOR_EXT, HIGH),
+        SETTLE_S,
+        (1, 1, 1, 1),
+        alarms(HIGH),
+        alarms(SENSOR_INT, SENSOR_EXT, HIGH),
         "36 C : alarme temperature haute",
     ),
     (
         [("temp", 24.0, 20.0), ("ack",)],
-        SETTLE_S, (1, 1, 0, 1), 0, 0, "retour a la normale et acquittement",
+        SETTLE_S,
+        (1, 1, 0, 1),
+        0,
+        0,
+        "retour a la normale et acquittement",
     ),
 ]
 
@@ -157,11 +246,35 @@ LOW_ALARM = Settings(summer_fan_thresholds=(21.0, 22.0, 23.0), t_int_high_alarm=
 # l'automate, T_int, T_ext forcées, ventilateurs attendus, réglages attendus
 # dans les registres, mot d'alarmes actives attendu, commentaire)
 SETTINGS_SCENARIO = [
-    (DEFAULTS, 22.0, 30.0, (0, 0, 0, 0), DEFAULTS, 0, "reglages par defaut, 22 C : tout arrete"),
+    (
+        DEFAULTS,
+        22.0,
+        30.0,
+        (0, 0, 0, 0),
+        DEFAULTS,
+        0,
+        "reglages par defaut, 22 C : tout arrete",
+    ),
     (CUSTOM, 22.0, 30.0, (1, 1, 0, 0), CUSTOM, 0, "seuils ete 21/22/23 : V1 V2 a 22 C"),
     (INVALID, 22.0, 30.0, (1, 1, 0, 0), CUSTOM, 0, "seuils non croissants : refuses"),
-    (WIDE_HYSTERESIS, 20.5, 30.0, (1, 1, 0, 0), WIDE_HYSTERESIS, 0, "hysteresis 2 C : maintenus a 20.5 C"),
-    (LOW_ALARM, 31.0, 30.0, (1, 1, 1, 1), LOW_ALARM, 1 << mm.ALARM_T_INT_HIGH, "alarme haute a 30 C"),
+    (
+        WIDE_HYSTERESIS,
+        20.5,
+        30.0,
+        (1, 1, 0, 0),
+        WIDE_HYSTERESIS,
+        0,
+        "hysteresis 2 C : maintenus a 20.5 C",
+    ),
+    (
+        LOW_ALARM,
+        31.0,
+        30.0,
+        (1, 1, 1, 1),
+        LOW_ALARM,
+        1 << mm.ALARM_T_INT_HIGH,
+        "alarme haute a 30 C",
+    ),
     (None, 24.0, 20.0, (1, 1, 0, 1), DEFAULTS, 0, "commande reglages par defaut"),
 ]
 
@@ -215,7 +328,9 @@ def write_coil(client: ModbusTcpClient, address: int, value: bool) -> None:
 
 def set_fan_mode(client: ModbusTcpClient, fan: int, mode: int) -> None:
     check(
-        client.write_register(FAN_MODE_REGISTERS[fan - 1], mode, device_id=mm.DEVICE_ID),
+        client.write_register(
+            FAN_MODE_REGISTERS[fan - 1], mode, device_id=mm.DEVICE_ID
+        ),
         "ecriture mode ventilateur",
     )
 
@@ -224,7 +339,9 @@ def write_settings(client: ModbusTcpClient, settings: Settings) -> None:
     """Écrit tous les réglages en une requête (FC16), comme l'exige l'automate."""
     check(
         client.write_registers(
-            mm.HR_SETTINGS_START, settings_to_registers(settings), device_id=mm.DEVICE_ID
+            mm.HR_SETTINGS_START,
+            settings_to_registers(settings),
+            device_id=mm.DEVICE_ID,
         ),
         "ecriture reglages",
     )
@@ -310,7 +427,10 @@ def run_safety_scenario(client: ModbusTcpClient) -> int:
         time.sleep(wait)
         state = read_state(client)
         words = read_alarms(client)
-        ok = tuple(int(on) for on in state[2]) == expected and words == (active, latched)
+        ok = tuple(int(on) for on in state[2]) == expected and words == (
+            active,
+            latched,
+        )
         errors += not ok
         print(
             f"{format_state(*state)}  AL={words[0]:03X}/{words[1]:03X}  "
@@ -324,7 +444,15 @@ def run_settings_scenario(client: ModbusTcpClient) -> int:
     print("=== Scenario reglages ===")
     write_coil(client, mm.COIL_SUMMER_MODE, True)
     errors = 0
-    for settings, t_int, t_ext, expected, in_force, active, comment in SETTINGS_SCENARIO:
+    for (
+        settings,
+        t_int,
+        t_ext,
+        expected,
+        in_force,
+        active,
+        comment,
+    ) in SETTINGS_SCENARIO:
         if settings is None:
             write_coil(client, mm.COIL_RESTORE_DEFAULTS, True)
         else:
@@ -339,7 +467,9 @@ def run_settings_scenario(client: ModbusTcpClient) -> int:
             and words[0] == active
         )
         errors += not ok
-        print(f"{format_state(*state)}  AL={words[0]:03X}  {'OK   ' if ok else 'ECART'} {comment}")
+        print(
+            f"{format_state(*state)}  AL={words[0]:03X}  {'OK   ' if ok else 'ECART'} {comment}"
+        )
     return errors
 
 

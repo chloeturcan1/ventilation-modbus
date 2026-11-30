@@ -20,17 +20,29 @@ FC_HOLDING_REGISTERS = 3  # Read Holding Registers (même espace que FC6/FC16)
 FC_INPUT_REGISTERS = 4  # Read Input Registers
 
 # --- Coils (lecture/écriture, commandes de l'IHM) -----------------------------
-COIL_SUMMER_MODE = 0  # True = mode été, False = mode hiver (seuils plus hauts, boucle de chauffage)
+COIL_SUMMER_MODE = (
+    0  # True = mode été, False = mode hiver (seuils plus hauts, boucle de chauffage)
+)
 COIL_FORCE_T_INT = 1  # True = la température intérieure est forcée à HR_T_INT_FORCED
 COIL_FORCE_T_EXT = 2  # True = la température extérieure est forcée à HR_T_EXT_FORCED
-COIL_EMERGENCY_STOP = 3  # True = bouton d'arrêt d'urgence enfoncé : arrêt de tous les ventilateurs
-COIL_ACK = 4  # Impulsion d'acquittement : le client écrit True, l'automate la remet à False
-COIL_FAN_FAULT_1 = 5  # Simulation (tests) : panne moteur de V1, il ne tourne plus même commandé
+COIL_EMERGENCY_STOP = (
+    3  # True = bouton d'arrêt d'urgence enfoncé : arrêt de tous les ventilateurs
+)
+COIL_ACK = (
+    4  # Impulsion d'acquittement : le client écrit True, l'automate la remet à False
+)
+COIL_FAN_FAULT_1 = (
+    5  # Simulation (tests) : panne moteur de V1, il ne tourne plus même commandé
+)
 COIL_FAN_FAULT_2 = 6
 COIL_FAN_FAULT_3 = 7
 COIL_FAN_FAULT_4 = 8
-COIL_RESTORE_DEFAULTS = 9  # Impulsion : l'automate remet les réglages par défaut, puis la remet à False
-COIL_FIRE_DETECTION = 10  # True = incendie détecté : désenfumage (V1-V3 extraction, V4 arrêté)
+COIL_RESTORE_DEFAULTS = (
+    9  # Impulsion : l'automate remet les réglages par défaut, puis la remet à False
+)
+COIL_FIRE_DETECTION = (
+    10  # True = incendie détecté : désenfumage (V1-V3 extraction, V4 arrêté)
+)
 COILS_START = COIL_SUMMER_MODE
 COILS_COUNT = 11
 
@@ -62,7 +74,9 @@ HR_SUMMER_THRESHOLD_3 = 8
 HR_WINTER_THRESHOLD_1 = 9  # démarrage V1 en hiver
 HR_WINTER_THRESHOLD_2 = 10
 HR_WINTER_THRESHOLD_3 = 11
-HR_WINTER_INTAKE_THRESHOLD = 12  # V4 (insufflation) en hiver : T_int doit dépasser ce seuil
+HR_WINTER_INTAKE_THRESHOLD = (
+    12  # V4 (insufflation) en hiver : T_int doit dépasser ce seuil
+)
 HR_HYSTERESIS = 13  # écart d'arrêt sous chaque seuil
 HR_T_INT_HIGH_ALARM = 14  # seuil de l'alarme température intérieure haute
 HR_SETTINGS_START = HR_SUMMER_THRESHOLD_1
@@ -80,7 +94,9 @@ HYSTERESIS_MAX = 5.0
 DI_FAN_1 = 0  # Extraction, seuil 23 °C été / 26 °C hiver (réglages par défaut)
 DI_FAN_2 = 1  # Extraction, seuil 24 °C été / 27 °C hiver
 DI_FAN_3 = 2  # Extraction, seuil 25 °C été / 28 °C hiver
-DI_FAN_4 = 3  # Monté à l'envers (insufflation) : T_int > T_ext (et T_int > 28 °C en hiver)
+DI_FAN_4 = (
+    3  # Monté à l'envers (insufflation) : T_int > T_ext (et T_int > 28 °C en hiver)
+)
 DI_FANS_START = DI_FAN_1
 DI_FANS_COUNT = 4
 

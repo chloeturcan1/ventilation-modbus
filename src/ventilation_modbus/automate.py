@@ -55,7 +55,9 @@ from enum import Enum, auto
 from ventilation_modbus import modbus_map as mm
 
 
-def _with_hysteresis(on: bool, value: float, threshold: float, hysteresis: float) -> bool:
+def _with_hysteresis(
+    on: bool, value: float, threshold: float, hysteresis: float
+) -> bool:
     """Marche dès que value >= threshold, arrêt quand value < threshold - hysteresis."""
     if on:
         return value >= threshold - hysteresis
@@ -81,7 +83,11 @@ class Alarm(Enum):
 
 
 FAN_ALARMS = (Alarm.FAN_1, Alarm.FAN_2, Alarm.FAN_3, Alarm.FAN_4)
-SMOKE_EXTRACTION_FANS = (0, 1, 2)  # V1, V2, V3 extraient ; V4 (insufflation) reste arrêté
+SMOKE_EXTRACTION_FANS = (
+    0,
+    1,
+    2,
+)  # V1, V2, V3 extraient ; V4 (insufflation) reste arrêté
 
 
 @dataclass(frozen=True)
@@ -114,7 +120,9 @@ class Settings:
             if not v1 <= v2 <= v3:
                 errors.append(f"{name} non croissants (V1 <= V2 <= V3)")
         if not mm.HYSTERESIS_MIN <= self.hysteresis <= mm.HYSTERESIS_MAX:
-            errors.append(f"hysteresis hors de {mm.HYSTERESIS_MIN}..{mm.HYSTERESIS_MAX} C")
+            errors.append(
+                f"hysteresis hors de {mm.HYSTERESIS_MIN}..{mm.HYSTERESIS_MAX} C"
+            )
         return errors
 
 
@@ -129,7 +137,9 @@ class Automate:
     fan_modes: list[FanMode] = field(default_factory=lambda: [FanMode.AUTO] * 4)
     emergency_stop: bool = False  # bouton d'arrêt d'urgence enfoncé
     fire_detected: bool = False  # détection incendie : déclenche le désenfumage
-    fan_faults: list[bool] = field(default_factory=lambda: [False] * 4)  # pannes simulées
+    fan_faults: list[bool] = field(
+        default_factory=lambda: [False] * 4
+    )  # pannes simulées
 
     # Ventilateurs V1..V4 : demande de la logique automatique, commande réellement
     # envoyée (après modes et sécurités) et retour de marche (rotation constatée)
@@ -145,7 +155,9 @@ class Automate:
     settings: Settings = field(default_factory=Settings)
 
     # Sécurités
-    sensor_min: float = -40.0  # plage de mesure des capteurs : hors plage = défaut capteur
+    sensor_min: float = (
+        -40.0
+    )  # plage de mesure des capteurs : hors plage = défaut capteur
     sensor_max: float = 80.0
     fan_feedback_delay_s: float = 2.0  # délai toléré entre commande et retour de marche
     _stalled_s: list[float] = field(default_factory=lambda: [0.0] * 4, repr=False)
@@ -203,14 +215,18 @@ class Automate:
         if self.t_int_forced is not None:
             self.t_int = self.t_int_forced
         else:
-            gain = self.heat_gain + (0.0 if self.summer_mode else self.heating_loop_gain)
+            gain = self.heat_gain + (
+                0.0 if self.summer_mode else self.heating_loop_gain
+            )
             exchange = self.wall_exchange + self.fan_exchange * sum(self.fans)
             self.t_int += (gain - exchange * (self.t_int - self.t_ext)) * dt
 
     def _update_alarms(self, dt: float, t_int_ok: bool, t_ext_ok: bool) -> None:
         # Défaut de rotation : commandé au cycle précédent mais toujours à l'arrêt.
         for i, (command, running) in enumerate(zip(self.fan_commands, self.fans)):
-            self._stalled_s[i] = self._stalled_s[i] + dt if command and not running else 0.0
+            self._stalled_s[i] = (
+                self._stalled_s[i] + dt if command and not running else 0.0
+            )
 
         t_int_high = _with_hysteresis(
             Alarm.T_INT_HIGH in self.alarms_active,
@@ -239,7 +255,9 @@ class Automate:
 
         settings = self.settings
         thresholds = (
-            settings.summer_fan_thresholds if self.summer_mode else settings.winter_fan_thresholds
+            settings.summer_fan_thresholds
+            if self.summer_mode
+            else settings.winter_fan_thresholds
         )
         new = [
             _with_hysteresis(on, self.t_int, threshold, settings.hysteresis)
